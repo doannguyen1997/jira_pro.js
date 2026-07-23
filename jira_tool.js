@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Ultra Performance)
 // @namespace    http://tampermonkey.net/
-// @version      6.2
-// @description  Fixed Topbar Timer + Right-Aligned Max Size Paste Icon.
+// @version      6.3
+// @description  Bản 6.3: Tích hợp Test Panel cho Alarmer.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // ==/UserScript==
@@ -14,18 +14,21 @@
 
     let blinkInterval = null;
     let isAltState = false;
-    let currentAlertLevel = 0;
-    let notifiedLevel = 0;
+    let currentAlertLevel = 0; 
+    let notifiedLevel = 0;     
     let currentEmoji = '';
     let currentMinsLeft = 0;
 
     let cachedDeadlineDate = null;
     let currentUrl = location.href;
+    
+    // Biến môi trường để test thời gian ảo
+    let forcedDiffMins = null; 
 
     // ==========================================
     // 1. CÁC HÀM XỬ LÝ LẤY DỮ LIỆU JIRA
     // ==========================================
-
+    
     function getJiraDate() {
         let year = null, month = null, day = null;
         const createdEl = document.querySelector('p[data-renderer-start-pos="1"]');
@@ -71,7 +74,7 @@
                 }
             }
         }
-
+        
         if (dlWrapper) {
             const btn = dlWrapper.querySelector('button');
             const timeEl = dlWrapper.querySelector('time');
@@ -84,12 +87,14 @@
             }
         }
 
-        if (!dlString) return null;
+        if (!dlString) return null; 
         const deadlineDate = new Date(dlString);
         return isNaN(deadlineDate.getTime()) ? null : deadlineDate;
     }
 
     function getRealMinutesLeft() {
+        if (forcedDiffMins !== null) return forcedDiffMins; // Nếu đang test thì lấy thời gian test
+
         if (!cachedDeadlineDate) cachedDeadlineDate = fetchDeadlineFromDOM();
         if (!cachedDeadlineDate) return null;
 
@@ -108,7 +113,7 @@
             alert("⚠️ Không đủ thông tin (Name, Tag, Date) để tạo link U Drive!");
             return;
         }
-
+        
         const path = `U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery\\${year}\\${month}\\${day}\\${clientTag}\\${assignmentName}`;
 
         const editBtn = document.querySelector('button[aria-label="Edit Local Storage"]');
@@ -132,7 +137,7 @@
             if (inputField) {
                 const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
                 nativeInputValueSetter.call(inputField, path);
-
+                
                 inputField.dispatchEvent(new Event('input', { bubbles: true }));
                 inputField.focus();
 
@@ -147,7 +152,6 @@
     function injectPasteIcon() {
         if (document.getElementById('mervyn-paste-icon')) return;
 
-        // Tìm toàn bộ khung bọc ngoài chữ Local Storage
         const headings = document.querySelectorAll('[data-component-selector="jira-issue-field-heading-field-wrapper"]');
         let lsWrapper = null;
         for (let w of headings) {
@@ -158,7 +162,6 @@
         }
 
         if (lsWrapper) {
-            // Ép khung chứa thành flex để có thể đẩy icon ra sát viền phải
             lsWrapper.style.display = 'flex';
             lsWrapper.style.alignItems = 'center';
             lsWrapper.style.justifyContent = 'space-between';
@@ -167,17 +170,16 @@
             const icon = document.createElement('span');
             icon.id = 'mervyn-paste-icon';
             icon.innerHTML = '📋';
-            // Size to hơn (16px) và đẩy margin-left auto để dạt sang lề phải
             icon.style.cssText = `
-                cursor: pointer;
-                margin-left: auto;
-                font-size: 16px;
+                cursor: pointer; 
+                margin-left: auto; 
+                font-size: 16px; 
                 display: inline-flex;
                 align-items: center;
                 transition: transform 0.1s ease-in-out;
             `;
             icon.title = 'Double-click để Auto-fill đường dẫn U Drive';
-
+            
             icon.onmouseover = () => icon.style.transform = 'scale(1.2)';
             icon.onmouseout = () => icon.style.transform = 'scale(1)';
             icon.ondblclick = () => fillLocalStorage();
@@ -187,7 +189,7 @@
     }
 
     // ==========================================
-    // 3. GIAO DIỆN BỘ ĐẾM TRÊN TOP BAR
+    // 3. GIAO DIỆN & NÚT BẤM
     // ==========================================
 
     function openFolder(basePath) {
@@ -202,7 +204,7 @@
     function createToolButton(id, iconHtml, title, onClickHandler) {
         const btn = document.createElement('button');
         btn.id = id;
-        btn.innerHTML = iconHtml;
+        btn.innerHTML = iconHtml; 
         btn.title = title;
         btn.style.cssText = `
             background: transparent;
@@ -227,7 +229,7 @@
         if (document.getElementById('btn-open-delivery-folder')) return;
         let targetBtn = document.querySelector('[data-testid="issue-field.security-level.ui.security-level-view.menu-item.button"]');
         if (!targetBtn) targetBtn = document.querySelector('button[aria-label="Share"], [data-testid="issue.views.issue-base.foundation.share.share-button.button"]');
-        if (!targetBtn || !targetBtn.parentElement) return;
+        if (!targetBtn || !targetBtn.parentElement) return; 
 
         const iconU = '<span style="background-color: #0c66e4; color: white; font-size: 13px; font-family: sans-serif; font-weight: bold; padding: 2px 7px; border-radius: 3px;">U</span>';
         const iconZ = '<span style="background-color: #22a06b; color: white; font-size: 13px; font-family: sans-serif; font-weight: bold; padding: 2px 7px; border-radius: 3px;">Z</span>';
@@ -239,7 +241,6 @@
         targetBtn.parentElement.insertBefore(btnUrsin, targetBtn);
     }
 
-    // Trả Timer về bên trái Ask Rovo
     function injectTopTimer() {
         if (document.getElementById('mervyn-top-timer')) return;
 
@@ -259,8 +260,33 @@
             margin-right: 12px;
             height: 32px;
         `;
-        // Tiêm vào bên trái
+        
         rovoContainer.parentElement.insertBefore(timerContainer, rovoContainer);
+        
+        // TIÊM DEV TEST PANEL VÀO NGAY SAU TIMER
+        const testPanel = document.createElement('div');
+        testPanel.id = 'mervyn-test-panel';
+        testPanel.style.cssText = `display: inline-flex; gap: 4px; margin-right: 12px; align-items: center;`;
+        
+        function makeTestBtn(text, overrideVal, bgColor) {
+            let btn = document.createElement('button');
+            btn.innerText = text;
+            btn.style.cssText = `font-size: 10px; font-weight: bold; padding: 2px 6px; border: none; border-radius: 3px; cursor: pointer; color: white; background-color: ${bgColor};`;
+            btn.onclick = () => {
+                forcedDiffMins = overrideVal;
+                // Báo hiệu trực quan khi bấm test
+                btn.style.opacity = '0.5';
+                setTimeout(() => btn.style.opacity = '1', 200);
+            };
+            return btn;
+        }
+
+        testPanel.appendChild(makeTestBtn('Test 65m', 65, '#FF991F')); // Vàng
+        testPanel.appendChild(makeTestBtn('Test 25m', 25, '#FF8B00')); // Cam
+        testPanel.appendChild(makeTestBtn('Test 5m', 5, '#DE350B'));   // Đỏ
+        testPanel.appendChild(makeTestBtn('Reset', null, '#5E6C84'));  // Trả về bình thường
+        
+        rovoContainer.parentElement.insertBefore(testPanel, rovoContainer);
     }
 
     function updateTopTimerUI(diffMins) {
@@ -272,8 +298,6 @@
         let h = Math.floor(absMins / 60);
         let m = absMins % 60;
         let timeText = (h > 0 ? `${h}h ` : "") + `${m}m`;
-
-        // Font size 13px, Height 26px như bản bạn đã duyệt
         let baseCSS = "display: inline-flex; align-items: center; font-size: 13px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 600; padding: 0 10px; border-radius: 3px; height: 26px; letter-spacing: 0.3px;";
 
         if (diffMins > 120) {
@@ -318,7 +342,7 @@
     function updateBlinker(emoji, minsLeft) {
         currentEmoji = emoji;
         currentMinsLeft = minsLeft;
-
+        
         if (!blinkInterval) {
             const baseTitle = document.title.replace(/^(🟡|🟠|🔴|💥|\[.*?\])\s*/g, '');
             blinkInterval = setInterval(() => {
@@ -330,7 +354,7 @@
                     restoreOriginalFavicon();
                     document.title = baseTitle;
                 }
-            }, 1000);
+            }, 1000); 
         }
     }
 
@@ -349,10 +373,10 @@
         const { assignmentName, clientTag } = getAssignmentData();
         const tagText = clientTag ? `[${clientTag}] ` : "";
         GM_notification({
-            title: `${emoji} JIRA DEADLINE WARNING!`,
+            title: `${emoji} TEST: JIRA WARNING!`,
             text: `Task: ${tagText}${assignmentName}\nTime left: ${minsLeft} minutes.`,
-            timeout: 10000,
-            silent: false
+            timeout: 10000, 
+            silent: false   
         });
     }
 
@@ -363,15 +387,17 @@
                 currentAlertLevel = 0;
                 notifiedLevel = 0;
             }
-            return;
+            return; 
         }
 
+        // Bỏ qua check tên Assignee khi đang Test để chắc chắn popup luôn hiện cho bạn xem thử
         const assigneeField = document.querySelector('[data-testid="issue.views.field.user.assignee"]');
         const isMervyn = assigneeField && assigneeField.innerText.includes(TARGET_ASSIGNEE);
+        const shouldNotify = isMervyn || forcedDiffMins !== null;
 
         let newLevel = 0;
-        let newEmoji = '';
-
+        let newEmoji = ''; 
+        
         if (diffMins <= 10) { newLevel = 3; newEmoji = '🔴'; }
         else if (diffMins <= 30) { newLevel = 2; newEmoji = '🟠'; }
         else if (diffMins <= 60) { newLevel = 1; newEmoji = '🟡'; }
@@ -380,16 +406,16 @@
             updateBlinker(newEmoji, diffMins);
             currentAlertLevel = newLevel;
         } else {
-            currentMinsLeft = diffMins;
+            currentMinsLeft = diffMins; 
         }
 
-        if (isMervyn) {
+        if (shouldNotify) {
             if (notifiedLevel !== newLevel) {
                 sendWindowsNotification(diffMins, newEmoji);
                 notifiedLevel = newLevel;
             }
         } else {
-            notifiedLevel = newLevel;
+            notifiedLevel = newLevel; 
         }
     }
 
@@ -401,6 +427,7 @@
         if (location.href !== currentUrl) {
             currentUrl = location.href;
             cachedDeadlineDate = null;
+            forcedDiffMins = null; // Reset test mode khi chuyển task
             stopBlinking();
             currentAlertLevel = 0;
             notifiedLevel = 0;
@@ -410,13 +437,13 @@
 
         injectFolderButtons();
         injectTopTimer();
-        injectPasteIcon();
-
+        injectPasteIcon(); 
+        
         let diffMins = getRealMinutesLeft();
-
+        
         updateTopTimerUI(diffMins);
         processAlarms(diffMins);
-
+        
     }, 3000);
 
 })();
