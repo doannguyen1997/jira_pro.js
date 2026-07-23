@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.6
-// @description  Bản 6.6: Thêm Time Gap (Khoảng cách Target Time - Deadline) có đổi màu.
+// @version      6.7
+// @description  Bản 6.7: Đổi màu pastel dịu mắt, cập nhật mốc thời gian Gap (30p Cam, <30p Đỏ).
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // ==/UserScript==
@@ -294,13 +294,13 @@
         let baseCSS = "display: inline-flex; align-items: center; font-size: 13px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 600; padding: 0 10px; border-radius: 3px; height: 26px; letter-spacing: 0.3px;";
 
         if (diffMins > 120) {
-            timerEl.innerHTML = `<span style="${baseCSS} background: #22A06B; color: #FFFFFF;">⏳ ${timeText}</span>`;
+            timerEl.innerHTML = `<span style="${baseCSS} background: #4BCE97; color: #172B4D;">⏳ ${timeText}</span>`;
         } else if (diffMins > 60 && diffMins <= 120) {
-            timerEl.innerHTML = `<span style="${baseCSS} background: #FF991F; color: #172B4D;">⏱ ${timeText}</span>`;
+            timerEl.innerHTML = `<span style="${baseCSS} background: #FFE380; color: #172B4D;">⏱ ${timeText}</span>`;
         } else if (diffMins > 0 && diffMins <= 60) {
-            timerEl.innerHTML = `<span style="${baseCSS} background: #DE350B; color: #FFFFFF;">🔥 ${timeText}</span>`;
+            timerEl.innerHTML = `<span style="${baseCSS} background: #FF7452; color: #FFFFFF;">🔥 ${timeText}</span>`;
         } else if (diffMins === 0) {
-            timerEl.innerHTML = `<span style="${baseCSS} background: #DE350B; color: #FFFFFF;">🔥 DUE NOW</span>`;
+            timerEl.innerHTML = `<span style="${baseCSS} background: #FF7452; color: #FFFFFF;">🔥 DUE NOW</span>`;
         } else {
             timerEl.innerHTML = `<span style="${baseCSS} background: #5E6C84; color: #FFFFFF;">✖ OVER: ${timeText}</span>`;
         }
@@ -322,7 +322,6 @@
         if (!gapDiv) {
             gapDiv = document.createElement('div');
             gapDiv.id = 'mervyn-time-gap';
-            // Chèn vào vị trí ngay trước Deadline (tạo cảm giác nằm giữa)
             deadlineWrapper.parentElement.insertBefore(gapDiv, deadlineWrapper);
         }
 
@@ -343,17 +342,17 @@
         let timeText = (diffMins < 0 ? "-" : "") + (h > 0 ? `${h}h ` : "") + `${m}m`;
 
         let bgColor = "";
-        let textColor = "#FFFFFF";
+        let textColor = "#172B4D"; // Đặt màu chữ mặc định là xám đậm cho dải màu sáng
 
         if (diffMins > 120) {
-            bgColor = "#22A06B"; // Xanh > 2h
+            bgColor = "#4BCE97"; // Xanh lá nhạt > 2h
         } else if (diffMins > 60 && diffMins <= 120) {
-            bgColor = "#FFC400"; // Vàng 1h -> 2h
-            textColor = "#172B4D"; 
-        } else if (diffMins > 15 && diffMins <= 60) {
-            bgColor = "#FF8B00"; // Cam 15m -> 1h
+            bgColor = "#FFE380"; // Vàng nhạt 1h -> 2h
+        } else if (diffMins > 30 && diffMins <= 60) {
+            bgColor = "#FF991F"; // Cam nhạt 30p -> 1h
         } else {
-            bgColor = "#DE350B"; // Đỏ < 15m & Quá hạn
+            bgColor = "#FF7452"; // Đỏ nhạt < 30p & Quá hạn
+            textColor = "#FFFFFF"; // Chữ trắng cho màu đỏ để tăng độ tương phản
         }
 
         gapDiv.style.cssText = `
@@ -494,7 +493,7 @@
         injectTopTimer();
         injectPasteIcon(); 
         
-        updateTimeGap(); // Chạy bộ tính khoảng thời gian chênh lệch
+        updateTimeGap(); 
         
         let diffMins = getRealMinutesLeft();
         
