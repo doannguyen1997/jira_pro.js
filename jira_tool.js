@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.12
-// @description  Bản 6.12: Cơ chế Tàng Hình Toàn Phần & Cooldown an toàn chống Crash React.
+// @version      6.13
+// @description  Bản 6.13: Tối ưu UI (Không xóa nút khi edit), tăng tốc độ quét xuống 1.5s chống gián đoạn.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -23,9 +23,6 @@
 
     let cachedDeadlineDate = null;
     let currentUrl = location.href;
-    
-    // Biến đếm ngược thời gian chờ an toàn
-    let editCooldownTicks = 0; 
 
     // ==========================================
     // 1. CÁC HÀM XỬ LÝ LẤY DỮ LIỆU & KIỂM TRA TRẠNG THÁI
@@ -142,17 +139,8 @@
             active.isContentEditable || 
             active.closest('[role="textbox"]')
         );
-        const hasSaveBtn = document.querySelector('button[aria-label="Save"], button[aria-label="Save comment"], [data-testid*="edit-view"]') !== null;
-        return isTyping || hasSaveBtn;
-    }
-
-    // Hàm xóa toàn bộ nút do mình tạo ra
-    function removeAllInjectedElements() {
-        const ids = ['btn-open-delivery-folder', 'btn-open-ursin-folder', 'mervyn-top-timer', 'mervyn-time-gap', 'mervyn-paste-icon'];
-        ids.forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.remove();
-        });
+        // Nhận diện nếu có bảng chọn (dropdown) mở ra hoặc đang focus vào khung nhập liệu
+        return isTyping || document.querySelector('[data-testid*="edit-view"]') !== null;
     }
 
     // ==========================================
@@ -507,7 +495,7 @@
     }
 
     // ==========================================
-    // 5. MAIN BACKGROUND LOOP
+    // 5. MAIN BACKGROUND LOOP (Tối ưu tốc độ còn 1.5s)
     // ==========================================
 
     setInterval(() => {
@@ -517,32 +505,21 @@
             stopBlinking();
             currentAlertLevel = 0;
             notifiedLevel = 0;
-            editCooldownTicks = 0; 
         }
 
         if (!location.pathname.includes('/browse/')) return;
 
-        // KIỂM TRA TOÀN DIỆN: Đang gõ phím hoặc Jira đang Load (spinner)
+        // KIỂM TRA: Nếu đang gõ phím/thao tác -> KHÔNG XÓA NÚT, chỉ ngừng chèn thêm để React được yên
         if (isUserEditing()) {
-            removeAllInjectedElements();
-            // Kích hoạt thời gian làm lạnh (cooldown = 2 nhịp loop = khoảng 6 giây)
-            editCooldownTicks = 2; 
-            
-            // Xử lý báo thức chạy ngầm không ảnh hưởng giao diện
             let diffMins = getRealMinutesLeft();
-            processAlarms(diffMins);
+            processAlarms(diffMins); 
+            // Nếu có sẵn timer/gap trên màn hình rồi thì cứ để nó update số (vẫn an toàn)
+            updateTopTimerUI(diffMins); 
+            updateTimeGap();
             return; 
         }
 
-        // Nếu vừa rời khỏi chế độ gõ phím, nín thở chờ hết Cooldown mới hiển thị nút
-        if (editCooldownTicks > 0) {
-            editCooldownTicks--;
-            let diffMins = getRealMinutesLeft();
-            processAlarms(diffMins);
-            return;
-        }
-
-        // Hết thời gian chờ an toàn -> Dựng lại toàn bộ giao diện
+        // Nếu không edit (chuột nằm ngoài) -> Chèn & Check liên tục mỗi 1.5s
         injectFolderButtons();
         injectTopTimer();
         injectPasteIcon(); 
@@ -552,6 +529,6 @@
         updateTopTimerUI(diffMins);
         processAlarms(diffMins);
         
-    }, 3000);
+    }, 1500); 
 
 })();
