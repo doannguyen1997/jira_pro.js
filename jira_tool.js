@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.10
-// @description  Bản 6.10: Chỉnh lại CSS margin để nhãn Gap nằm cân đối ở giữa.
+// @version      6.12
+// @description  Bản 6.12: Cơ chế Tàng Hình Toàn Phần & Cooldown an toàn chống Crash React.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
+// @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
+// @downloadURL  https://jira-pro-js.pages.dev/jira_tool.js
 // ==/UserScript==
 
 (function() {
@@ -21,9 +23,12 @@
 
     let cachedDeadlineDate = null;
     let currentUrl = location.href;
+    
+    // Biến đếm ngược thời gian chờ an toàn
+    let editCooldownTicks = 0; 
 
     // ==========================================
-    // 1. CÁC HÀM XỬ LÝ LẤY DỮ LIỆU JIRA
+    // 1. CÁC HÀM XỬ LÝ LẤY DỮ LIỆU & KIỂM TRA TRẠNG THÁI
     // ==========================================
     
     function getJiraDate() {
@@ -129,6 +134,27 @@
         return false;
     }
 
+    function isUserEditing() {
+        const active = document.activeElement;
+        const isTyping = active && (
+            active.tagName === 'INPUT' || 
+            active.tagName === 'TEXTAREA' || 
+            active.isContentEditable || 
+            active.closest('[role="textbox"]')
+        );
+        const hasSaveBtn = document.querySelector('button[aria-label="Save"], button[aria-label="Save comment"], [data-testid*="edit-view"]') !== null;
+        return isTyping || hasSaveBtn;
+    }
+
+    // Hàm xóa toàn bộ nút do mình tạo ra
+    function removeAllInjectedElements() {
+        const ids = ['btn-open-delivery-folder', 'btn-open-ursin-folder', 'mervyn-top-timer', 'mervyn-time-gap', 'mervyn-paste-icon'];
+        ids.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        });
+    }
+
     // ==========================================
     // 2. TÍNH NĂNG ĐIỀN TỰ ĐỘNG (AUTO-FILL)
     // ==========================================
@@ -188,20 +214,14 @@
         }
 
         if (lsWrapper) {
-            lsWrapper.style.display = 'flex';
-            lsWrapper.style.alignItems = 'center';
-            lsWrapper.style.justifyContent = 'space-between';
-            lsWrapper.style.width = '100%';
-
             const icon = document.createElement('span');
             icon.id = 'mervyn-paste-icon';
             icon.innerHTML = '📋';
             icon.style.cssText = `
                 cursor: pointer; 
-                margin-left: auto; 
-                font-size: 16px; 
-                display: inline-flex;
-                align-items: center;
+                margin-left: 8px; 
+                font-size: 15px; 
+                vertical-align: middle;
                 transition: transform 0.1s ease-in-out;
             `;
             icon.title = 'Double-click để Auto-fill đường dẫn U Drive';
@@ -367,7 +387,6 @@
             bgColor = "#DE350B"; 
         }
 
-        // CHỈNH LẠI MARGIN Ở ĐÂY CHO CÂN XỨNG: đẩy xuống 6px so với phần tử trên, giữ khoảng cách 12px với phần tử dưới
         gapDiv.style.cssText = `
             margin: 6px 0 12px 0; 
             padding: 3px 8px;
@@ -498,18 +517,38 @@
             stopBlinking();
             currentAlertLevel = 0;
             notifiedLevel = 0;
+            editCooldownTicks = 0; 
         }
 
         if (!location.pathname.includes('/browse/')) return;
 
+        // KIỂM TRA TOÀN DIỆN: Đang gõ phím hoặc Jira đang Load (spinner)
+        if (isUserEditing()) {
+            removeAllInjectedElements();
+            // Kích hoạt thời gian làm lạnh (cooldown = 2 nhịp loop = khoảng 6 giây)
+            editCooldownTicks = 2; 
+            
+            // Xử lý báo thức chạy ngầm không ảnh hưởng giao diện
+            let diffMins = getRealMinutesLeft();
+            processAlarms(diffMins);
+            return; 
+        }
+
+        // Nếu vừa rời khỏi chế độ gõ phím, nín thở chờ hết Cooldown mới hiển thị nút
+        if (editCooldownTicks > 0) {
+            editCooldownTicks--;
+            let diffMins = getRealMinutesLeft();
+            processAlarms(diffMins);
+            return;
+        }
+
+        // Hết thời gian chờ an toàn -> Dựng lại toàn bộ giao diện
         injectFolderButtons();
         injectTopTimer();
         injectPasteIcon(); 
-        
         updateTimeGap(); 
         
         let diffMins = getRealMinutesLeft();
-        
         updateTopTimerUI(diffMins);
         processAlarms(diffMins);
         
