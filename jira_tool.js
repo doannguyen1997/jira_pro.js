@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Ultra Performance)
 // @namespace    http://tampermonkey.net/
-// @version      6.3
-// @description  Bản 6.3: Tích hợp Test Panel cho Alarmer.
+// @version      6.4
+// @description  Bản 6.4: Đồng bộ chính xác mốc thời gian của nút Test (60m, 30m, 10m).
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // ==/UserScript==
@@ -93,7 +93,7 @@
     }
 
     function getRealMinutesLeft() {
-        if (forcedDiffMins !== null) return forcedDiffMins; // Nếu đang test thì lấy thời gian test
+        if (forcedDiffMins !== null) return forcedDiffMins;
 
         if (!cachedDeadlineDate) cachedDeadlineDate = fetchDeadlineFromDOM();
         if (!cachedDeadlineDate) return null;
@@ -263,7 +263,7 @@
         
         rovoContainer.parentElement.insertBefore(timerContainer, rovoContainer);
         
-        // TIÊM DEV TEST PANEL VÀO NGAY SAU TIMER
+        // TIÊM DEV TEST PANEL ĐÚNG MỐC THỜI GIAN
         const testPanel = document.createElement('div');
         testPanel.id = 'mervyn-test-panel';
         testPanel.style.cssText = `display: inline-flex; gap: 4px; margin-right: 12px; align-items: center;`;
@@ -274,17 +274,16 @@
             btn.style.cssText = `font-size: 10px; font-weight: bold; padding: 2px 6px; border: none; border-radius: 3px; cursor: pointer; color: white; background-color: ${bgColor};`;
             btn.onclick = () => {
                 forcedDiffMins = overrideVal;
-                // Báo hiệu trực quan khi bấm test
                 btn.style.opacity = '0.5';
                 setTimeout(() => btn.style.opacity = '1', 200);
             };
             return btn;
         }
 
-        testPanel.appendChild(makeTestBtn('Test 65m', 65, '#FF991F')); // Vàng
-        testPanel.appendChild(makeTestBtn('Test 25m', 25, '#FF8B00')); // Cam
-        testPanel.appendChild(makeTestBtn('Test 5m', 5, '#DE350B'));   // Đỏ
-        testPanel.appendChild(makeTestBtn('Reset', null, '#5E6C84'));  // Trả về bình thường
+        testPanel.appendChild(makeTestBtn('Test 60m', 60, '#FF991F')); // Vàng
+        testPanel.appendChild(makeTestBtn('Test 30m', 30, '#FF8B00')); // Cam
+        testPanel.appendChild(makeTestBtn('Test 10m', 10, '#DE350B')); // Đỏ
+        testPanel.appendChild(makeTestBtn('Reset', null, '#5E6C84'));  
         
         rovoContainer.parentElement.insertBefore(testPanel, rovoContainer);
     }
@@ -390,7 +389,6 @@
             return; 
         }
 
-        // Bỏ qua check tên Assignee khi đang Test để chắc chắn popup luôn hiện cho bạn xem thử
         const assigneeField = document.querySelector('[data-testid="issue.views.field.user.assignee"]');
         const isMervyn = assigneeField && assigneeField.innerText.includes(TARGET_ASSIGNEE);
         const shouldNotify = isMervyn || forcedDiffMins !== null;
@@ -427,7 +425,7 @@
         if (location.href !== currentUrl) {
             currentUrl = location.href;
             cachedDeadlineDate = null;
-            forcedDiffMins = null; // Reset test mode khi chuyển task
+            forcedDiffMins = null;
             stopBlinking();
             currentAlertLevel = 0;
             notifiedLevel = 0;
