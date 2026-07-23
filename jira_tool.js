@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.9
-// @description  Bản 6.9: Đổi vị trí neo của nhãn Gap sang ngay dưới Target Time.
+// @version      6.10
+// @description  Bản 6.10: Chỉnh lại CSS margin để nhãn Gap nằm cân đối ở giữa.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // ==/UserScript==
@@ -330,7 +330,6 @@
         if (!gapDiv) {
             gapDiv = document.createElement('div');
             gapDiv.id = 'mervyn-time-gap';
-            // ĐỔI MỎ NEO: Chèn ngay sau Target time (thay vì trước Deadline)
             if (targetTimeWrapper.nextSibling) {
                 targetTimeWrapper.parentElement.insertBefore(gapDiv, targetTimeWrapper.nextSibling);
             } else {
@@ -358,18 +357,19 @@
         let textColor = "#FFFFFF"; 
 
         if (diffMins > 120) {
-            bgColor = "#22A06B"; // Xanh Đậm > 2h
+            bgColor = "#22A06B"; 
         } else if (diffMins > 60 && diffMins <= 120) {
-            bgColor = "#FFC400"; // Vàng Đậm 1h -> 2h
+            bgColor = "#FFC400"; 
             textColor = "#172B4D"; 
         } else if (diffMins > 30 && diffMins <= 60) {
-            bgColor = "#FF8B00"; // Cam Đậm 30p -> 1h
+            bgColor = "#FF8B00"; 
         } else {
-            bgColor = "#DE350B"; // Đỏ Đậm < 30p & Quá hạn
+            bgColor = "#DE350B"; 
         }
 
+        // CHỈNH LẠI MARGIN Ở ĐÂY CHO CÂN XỨNG: đẩy xuống 6px so với phần tử trên, giữ khoảng cách 12px với phần tử dưới
         gapDiv.style.cssText = `
-            margin: -6px 0 10px 0;
+            margin: 6px 0 12px 0; 
             padding: 3px 8px;
             border-radius: 3px;
             background-color: ${bgColor};
