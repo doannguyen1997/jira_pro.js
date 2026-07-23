@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.8
-// @description  Bản 6.8: Trả về màu đậm, tăng size chữ +1px, tắt báo động khi status là Closed.
+// @version      6.9
+// @description  Bản 6.9: Đổi vị trí neo của nhãn Gap sang ngay dưới Target Time.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // ==/UserScript==
@@ -299,7 +299,6 @@
         let h = Math.floor(absMins / 60);
         let m = absMins % 60;
         let timeText = (h > 0 ? `${h}h ` : "") + `${m}m`;
-        // TĂNG SIZE LÊN 14px (Thay vì 13px như bản trước)
         let baseCSS = "display: inline-flex; align-items: center; font-size: 14px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 600; padding: 0 10px; border-radius: 3px; height: 26px; letter-spacing: 0.3px;";
 
         if (diffMins > 120) {
@@ -331,7 +330,12 @@
         if (!gapDiv) {
             gapDiv = document.createElement('div');
             gapDiv.id = 'mervyn-time-gap';
-            deadlineWrapper.parentElement.insertBefore(gapDiv, deadlineWrapper);
+            // ĐỔI MỎ NEO: Chèn ngay sau Target time (thay vì trước Deadline)
+            if (targetTimeWrapper.nextSibling) {
+                targetTimeWrapper.parentElement.insertBefore(gapDiv, targetTimeWrapper.nextSibling);
+            } else {
+                targetTimeWrapper.parentElement.appendChild(gapDiv);
+            }
         }
 
         const targetTime = fetchTargetTimeFromDOM();
@@ -364,7 +368,6 @@
             bgColor = "#DE350B"; // Đỏ Đậm < 30p & Quá hạn
         }
 
-        // TĂNG SIZE LÊN 12px (Thay vì 11px)
         gapDiv.style.cssText = `
             margin: -6px 0 10px 0;
             padding: 3px 8px;
@@ -447,7 +450,6 @@
     }
 
     function processAlarms(diffMins) {
-        // KIỂM TRA ĐIỀU KIỆN: Nếu lỗi lấy thời gian, quá 60 phút, HOẶC trạng thái là Closed -> Tắt báo động
         if (diffMins === null || diffMins < 0 || diffMins > 60 || isTaskClosed()) {
             if (currentAlertLevel !== 0) {
                 stopBlinking();
