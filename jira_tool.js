@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.13
-// @description  Bản 6.13: Tối ưu UI (Không xóa nút khi edit), tăng tốc độ quét xuống 1.5s chống gián đoạn.
+// @version      6.14
+// @description  Bản 6.14: Fix triệt để lỗi kẹt Loading (Skeleton) bằng chốt chặn an toàn và Try/Catch.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -139,7 +139,6 @@
             active.isContentEditable || 
             active.closest('[role="textbox"]')
         );
-        // Nhận diện nếu có bảng chọn (dropdown) mở ra hoặc đang focus vào khung nhập liệu
         return isTyping || document.querySelector('[data-testid*="edit-view"]') !== null;
     }
 
@@ -495,40 +494,48 @@
     }
 
     // ==========================================
-    // 5. MAIN BACKGROUND LOOP (Tối ưu tốc độ còn 1.5s)
+    // 5. MAIN BACKGROUND LOOP (BỌC TRY-CATCH BẢO VỆ JIRA)
     // ==========================================
 
     setInterval(() => {
-        if (location.href !== currentUrl) {
-            currentUrl = location.href;
-            cachedDeadlineDate = null;
-            stopBlinking();
-            currentAlertLevel = 0;
-            notifiedLevel = 0;
-        }
+        try {
+            if (location.href !== currentUrl) {
+                currentUrl = location.href;
+                cachedDeadlineDate = null;
+                stopBlinking();
+                currentAlertLevel = 0;
+                notifiedLevel = 0;
+            }
 
-        if (!location.pathname.includes('/browse/')) return;
+            if (!location.pathname.includes('/browse/')) return;
 
-        // KIỂM TRA: Nếu đang gõ phím/thao tác -> KHÔNG XÓA NÚT, chỉ ngừng chèn thêm để React được yên
-        if (isUserEditing()) {
+            // CHỐT CHẶN AN TOÀN: Đảm bảo giao diện Jira đã load xong tiêu đề Task, không còn mờ mờ skeleton
+            const issueTitle = document.querySelector('h1[data-testid="issue.views.issue-base.foundation.summary.heading"]');
+            if (!issueTitle) return; // Đang ở dạng Skeleton -> Quay xe lập tức, không đụng vào!
+
+            // KIỂM TRA: Đang thao tác phím -> Tạm ngưng can thiệp giao diện
+            if (isUserEditing()) {
+                let diffMins = getRealMinutesLeft();
+                processAlarms(diffMins); 
+                updateTopTimerUI(diffMins); 
+                updateTimeGap();
+                return; 
+            }
+
+            // Giao diện tĩnh -> Chèn các nút và update bình thường
+            injectFolderButtons();
+            injectTopTimer();
+            injectPasteIcon(); 
+            updateTimeGap(); 
+            
             let diffMins = getRealMinutesLeft();
-            processAlarms(diffMins); 
-            // Nếu có sẵn timer/gap trên màn hình rồi thì cứ để nó update số (vẫn an toàn)
-            updateTopTimerUI(diffMins); 
-            updateTimeGap();
-            return; 
+            updateTopTimerUI(diffMins);
+            processAlarms(diffMins);
+            
+        } catch (error) {
+            // Nếu Jira có thay đổi gì đó khiến script lỗi, nó sẽ nuốt gọn tại đây để Jira không bị sập theo
+            console.log("Jira Script Pro - Ngăn chặn lỗi treo trang:", error);
         }
-
-        // Nếu không edit (chuột nằm ngoài) -> Chèn & Check liên tục mỗi 1.5s
-        injectFolderButtons();
-        injectTopTimer();
-        injectPasteIcon(); 
-        updateTimeGap(); 
-        
-        let diffMins = getRealMinutesLeft();
-        updateTopTimerUI(diffMins);
-        processAlarms(diffMins);
-        
     }, 1500); 
 
 })();
