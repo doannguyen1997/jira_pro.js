@@ -2,9 +2,11 @@
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
 // @version      6.7
-// @description  Bản 6.7: Đổi màu pastel dịu mắt, cập nhật mốc thời gian Gap (30p Cam, <30p Đỏ).
+// @description  Bản 6.7: Đổi màu pastel dịu mắt, cập nhật mốc thời gian Gap.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
+// @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
+// @downloadURL  https://jira-pro-js.pages.dev/jira_tool.js
 // ==/UserScript==
 
 (function() {
