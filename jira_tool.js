@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.5
-// @description  Bản 6.5: Clean code, gỡ Test Panel, tối ưu hiệu năng.
+// @version      6.6
+// @description  Bản 6.6: Thêm Time Gap (Khoảng cách Target Time - Deadline) có đổi màu.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // ==/UserScript==
@@ -87,6 +87,29 @@
         if (!dlString) return null; 
         const deadlineDate = new Date(dlString);
         return isNaN(deadlineDate.getTime()) ? null : deadlineDate;
+    }
+
+    function fetchTargetTimeFromDOM() {
+        let targetString = null;
+        const wrappers = document.querySelectorAll('[data-component-selector="jira-issue-field-heading-field-wrapper"]');
+        for (let w of wrappers) {
+            if (w.innerText && w.innerText.includes('Target time')) {
+                const btn = w.querySelector('button');
+                const timeEl = w.querySelector('time');
+                if (btn && btn.innerText) targetString = btn.innerText.trim();
+                else if (timeEl && timeEl.innerText) targetString = timeEl.innerText.trim();
+                else {
+                    let textLines = w.innerText.split('\n').map(l => l.trim()).filter(l => l !== '');
+                    let dateLine = textLines.find(l => /\d{4}/.test(l) && l !== 'Target time');
+                    targetString = dateLine ? dateLine : (textLines.length > 0 ? textLines[textLines.length - 1] : null);
+                }
+                break;
+            }
+        }
+
+        if (!targetString) return null;
+        const targetDate = new Date(targetString);
+        return isNaN(targetDate.getTime()) ? null : targetDate;
     }
 
     function getRealMinutesLeft() {
@@ -283,6 +306,70 @@
         }
     }
 
+    function updateTimeGap() {
+        const wrappers = document.querySelectorAll('[data-component-selector="jira-issue-field-heading-field-wrapper"]');
+        let targetTimeWrapper = null;
+        let deadlineWrapper = null;
+        
+        for (let w of wrappers) {
+            if (w.innerText && w.innerText.includes('Target time')) targetTimeWrapper = w;
+            if (w.innerText && w.innerText.includes('Deadline, Post-production')) deadlineWrapper = w;
+        }
+
+        if (!targetTimeWrapper || !deadlineWrapper) return;
+
+        let gapDiv = document.getElementById('mervyn-time-gap');
+        if (!gapDiv) {
+            gapDiv = document.createElement('div');
+            gapDiv.id = 'mervyn-time-gap';
+            // Chèn vào vị trí ngay trước Deadline (tạo cảm giác nằm giữa)
+            deadlineWrapper.parentElement.insertBefore(gapDiv, deadlineWrapper);
+        }
+
+        const targetTime = fetchTargetTimeFromDOM();
+        const deadline = fetchDeadlineFromDOM();
+
+        if (!targetTime || !deadline) {
+            gapDiv.style.display = 'none';
+            return;
+        } else {
+            gapDiv.style.display = 'inline-block';
+        }
+
+        const diffMins = Math.floor((deadline - targetTime) / (1000 * 60));
+        let absMins = Math.abs(diffMins);
+        let h = Math.floor(absMins / 60);
+        let m = absMins % 60;
+        let timeText = (diffMins < 0 ? "-" : "") + (h > 0 ? `${h}h ` : "") + `${m}m`;
+
+        let bgColor = "";
+        let textColor = "#FFFFFF";
+
+        if (diffMins > 120) {
+            bgColor = "#22A06B"; // Xanh > 2h
+        } else if (diffMins > 60 && diffMins <= 120) {
+            bgColor = "#FFC400"; // Vàng 1h -> 2h
+            textColor = "#172B4D"; 
+        } else if (diffMins > 15 && diffMins <= 60) {
+            bgColor = "#FF8B00"; // Cam 15m -> 1h
+        } else {
+            bgColor = "#DE350B"; // Đỏ < 15m & Quá hạn
+        }
+
+        gapDiv.style.cssText = `
+            margin: -6px 0 10px 0;
+            padding: 3px 8px;
+            border-radius: 3px;
+            background-color: ${bgColor};
+            color: ${textColor};
+            font-size: 11px;
+            font-weight: bold;
+            display: inline-block;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        `;
+        gapDiv.innerHTML = `⏱ Gap: ${timeText}`;
+    }
+
     // ==========================================
     // 4. CÁC HÀM ALARMER (NHÁY TAB & POPUP)
     // ==========================================
@@ -406,6 +493,8 @@
         injectFolderButtons();
         injectTopTimer();
         injectPasteIcon(); 
+        
+        updateTimeGap(); // Chạy bộ tính khoảng thời gian chênh lệch
         
         let diffMins = getRealMinutesLeft();
         
