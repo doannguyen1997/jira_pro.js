@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Jira Folder Opener & Deadline Pro (Ultra Performance)
+// @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.4
-// @description  Bản 6.4: Đồng bộ chính xác mốc thời gian của nút Test (60m, 30m, 10m).
+// @version      6.5
+// @description  Bản 6.5: Clean code, gỡ Test Panel, tối ưu hiệu năng.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // ==/UserScript==
@@ -21,9 +21,6 @@
 
     let cachedDeadlineDate = null;
     let currentUrl = location.href;
-    
-    // Biến môi trường để test thời gian ảo
-    let forcedDiffMins = null; 
 
     // ==========================================
     // 1. CÁC HÀM XỬ LÝ LẤY DỮ LIỆU JIRA
@@ -93,8 +90,6 @@
     }
 
     function getRealMinutesLeft() {
-        if (forcedDiffMins !== null) return forcedDiffMins;
-
         if (!cachedDeadlineDate) cachedDeadlineDate = fetchDeadlineFromDOM();
         if (!cachedDeadlineDate) return null;
 
@@ -262,30 +257,6 @@
         `;
         
         rovoContainer.parentElement.insertBefore(timerContainer, rovoContainer);
-        
-        // TIÊM DEV TEST PANEL ĐÚNG MỐC THỜI GIAN
-        const testPanel = document.createElement('div');
-        testPanel.id = 'mervyn-test-panel';
-        testPanel.style.cssText = `display: inline-flex; gap: 4px; margin-right: 12px; align-items: center;`;
-        
-        function makeTestBtn(text, overrideVal, bgColor) {
-            let btn = document.createElement('button');
-            btn.innerText = text;
-            btn.style.cssText = `font-size: 10px; font-weight: bold; padding: 2px 6px; border: none; border-radius: 3px; cursor: pointer; color: white; background-color: ${bgColor};`;
-            btn.onclick = () => {
-                forcedDiffMins = overrideVal;
-                btn.style.opacity = '0.5';
-                setTimeout(() => btn.style.opacity = '1', 200);
-            };
-            return btn;
-        }
-
-        testPanel.appendChild(makeTestBtn('Test 60m', 60, '#FF991F')); // Vàng
-        testPanel.appendChild(makeTestBtn('Test 30m', 30, '#FF8B00')); // Cam
-        testPanel.appendChild(makeTestBtn('Test 10m', 10, '#DE350B')); // Đỏ
-        testPanel.appendChild(makeTestBtn('Reset', null, '#5E6C84'));  
-        
-        rovoContainer.parentElement.insertBefore(testPanel, rovoContainer);
     }
 
     function updateTopTimerUI(diffMins) {
@@ -372,8 +343,8 @@
         const { assignmentName, clientTag } = getAssignmentData();
         const tagText = clientTag ? `[${clientTag}] ` : "";
         GM_notification({
-            title: `${emoji} TEST: JIRA WARNING!`,
-            text: `Task: ${tagText}${assignmentName}\nTime left: ${minsLeft} minutes.`,
+            title: `${emoji} JIRA WARNING: DEADLINE SẮP TỚI!`,
+            text: `Task: ${tagText}${assignmentName}\nThời gian còn lại: ${minsLeft} phút.`,
             timeout: 10000, 
             silent: false   
         });
@@ -391,7 +362,7 @@
 
         const assigneeField = document.querySelector('[data-testid="issue.views.field.user.assignee"]');
         const isMervyn = assigneeField && assigneeField.innerText.includes(TARGET_ASSIGNEE);
-        const shouldNotify = isMervyn || forcedDiffMins !== null;
+        const shouldNotify = isMervyn;
 
         let newLevel = 0;
         let newEmoji = ''; 
@@ -425,7 +396,6 @@
         if (location.href !== currentUrl) {
             currentUrl = location.href;
             cachedDeadlineDate = null;
-            forcedDiffMins = null;
             stopBlinking();
             currentAlertLevel = 0;
             notifiedLevel = 0;
