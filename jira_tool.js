@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.16
-// @description  Bản 6.16: Thuật toán ghép đường dẫn U/Z linh hoạt, chỉ báo lỗi khi thiếu Tháng.
+// @version      6.18
+// @description  Bản 6.18: Fix lỗi 2 chấm, chỉ nháy icon và ghim cố định cụm thời gian [xm] trên tiêu đề Tab.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -145,13 +145,11 @@
     function fillLocalStorage() {
         const { assignmentName, clientTag, year, month, day } = getAssignmentData();
         
-        // CHỈ BÁO LỖI NẾU THIẾU THÁNG
         if (!month) {
             alert("⚠️ Lỗi: Không thể tạo đường dẫn vì không tìm thấy thông tin THÁNG!");
             return;
         }
         
-        // Ghép đường dẫn linh hoạt: Có gì ghép nấy
         let pathParts = ["U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery"];
         if (year) pathParts.push(year);
         pathParts.push(month);
@@ -234,13 +232,11 @@
     function openFolder(basePath) {
         const { assignmentName, clientTag, year, month, day } = getAssignmentData();
         
-        // CHỈ BÁO LỖI NẾU THIẾU THÁNG
         if (!month) {
             alert(`⚠️ Lỗi: Không thể mở thư mục vì thiếu thông tin THÁNG!`);
             return;
         }
         
-        // Ghép đường dẫn linh hoạt: Có gì ghép nấy
         let pathParts = [basePath];
         if (year) pathParts.push(year);
         pathParts.push(month);
@@ -435,20 +431,27 @@
         if (link) link.href = '/favicon.ico';
     }
 
+    // HÀM MỚI: Chỉ khởi tạo lại khi nháy để dọn sạch TẤT CẢ rác cũ
     function updateBlinker(emoji, minsLeft) {
         currentEmoji = emoji;
         currentMinsLeft = minsLeft;
         
         if (!blinkInterval) {
-            const baseTitle = document.title.replace(/^(🟡|🟠|🔴|💥|\[.*?\])\s*/g, '');
             blinkInterval = setInterval(() => {
                 isAltState = !isAltState;
+                
+                // Lấy tiêu đề thực tế và quét sạch sành sanh mọi icon rác + cụm thời gian cũ
+                // Regex này bẻ gãy mọi tổ hợp cộng dồn thừa mứa
+                let cleanTitle = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
+
                 if (isAltState) {
                     setEmojiFavicon(currentEmoji);
-                    document.title = `${currentEmoji} [${currentMinsLeft}m] ${baseTitle}`;
+                    // Hiển thị cả Icon và thời gian
+                    document.title = `${currentEmoji} [${currentMinsLeft}m] ${cleanTitle}`;
                 } else {
                     restoreOriginalFavicon();
-                    document.title = baseTitle;
+                    // Chỉ giấu Icon đi, giữ nguyên thời gian [xm]
+                    document.title = `[${currentMinsLeft}m] ${cleanTitle}`;
                 }
             }, 1000); 
         }
@@ -459,10 +462,9 @@
             clearInterval(blinkInterval);
             blinkInterval = null;
             restoreOriginalFavicon();
-            if (document.title.match(/^(🟡|🟠|🔴|💥)/)) {
-                document.title = document.title.replace(/^(🟡|🟠|🔴|💥|\[.*?\])\s*/g, '');
-            }
         }
+        // Ép dọn dẹp lại title về sạch bóng khi tắt
+        document.title = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
     }
 
     function sendWindowsNotification(minsLeft, emoji) {
