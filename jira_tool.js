@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.20
-// @description  Bản 6.20: Ly khai hoàn toàn khỏi React DOM bằng Floating Panel. Chống Crash 100%.
+// @version      6.21
+// @description  Bản 6.21: Trả lại UI gốc. Dùng kỹ thuật appendChild + CSS Order để lách luật React 18, chống crash 100%.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -25,7 +25,7 @@
     let currentUrl = location.href;
 
     // ==========================================
-    // 1. CÁC HÀM LẤY DỮ LIỆU
+    // 1. CÁC HÀM XỬ LÝ LẤY DỮ LIỆU & KIỂM TRA TRẠNG THÁI
     // ==========================================
     
     function getJiraDate() {
@@ -117,6 +117,7 @@
     function getRealMinutesLeft() {
         if (!cachedDeadlineDate) cachedDeadlineDate = fetchDeadlineFromDOM();
         if (!cachedDeadlineDate) return null;
+
         const nowOsloString = new Date().toLocaleString("en-US", { timeZone: "Europe/Oslo" });
         const virtualOsloNow = new Date(nowOsloString);
         return Math.floor((cachedDeadlineDate - virtualOsloNow) / (1000 * 60));
@@ -131,41 +132,24 @@
     }
 
     // ==========================================
-    // 2. CHỨC NĂNG FOLDER & AUTO-FILL
+    // 2. TÍNH NĂNG ĐIỀN TỰ ĐỘNG (AUTO-FILL)
     // ==========================================
 
-    function openFolder(basePath) {
+    function fillLocalStorage() {
         const { assignmentName, clientTag, year, month, day } = getAssignmentData();
+        
         if (!month) {
-            alert(`⚠️ Lỗi: Không thể mở thư mục vì thiếu thông tin THÁNG!`);
+            alert("⚠️ Lỗi: Không thể tạo đường dẫn vì không tìm thấy thông tin THÁNG!");
             return;
         }
-        let pathParts = [basePath];
-        if (year) pathParts.push(year);
-        pathParts.push(month);
-        if (day) pathParts.push(day);
-        if (clientTag) pathParts.push(clientTag);
-        if (assignmentName) pathParts.push(assignmentName);
-        const fullPath = pathParts.join('\\');
-        const a = document.createElement('a');
-        a.href = "openfolder://" + encodeURIComponent(fullPath);
-        a.click();
-    }
-
-    window.mervynOpenU = function() { openFolder("U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery"); };
-    window.mervynOpenZ = function() { openFolder("Z:\\01.Ursin Photo"); };
-
-    window.mervynAutoFill = function() {
-        const { assignmentName, clientTag, year, month, day } = getAssignmentData();
-        if (!month) {
-            alert("⚠️ Lỗi: Không tìm thấy thông tin THÁNG!"); return;
-        }
+        
         let pathParts = ["U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery"];
         if (year) pathParts.push(year);
         pathParts.push(month);
         if (day) pathParts.push(day);
         if (clientTag) pathParts.push(clientTag);
         if (assignmentName) pathParts.push(assignmentName);
+        
         const path = pathParts.join('\\');
 
         const editBtn = document.querySelector('button[aria-label="Edit Local Storage"]');
@@ -174,7 +158,9 @@
             if (fieldWrapper) {
                 const clickableArea = fieldWrapper.querySelector('[role="presentation"]');
                 if (clickableArea) clickableArea.click();
-            } else return;
+            } else {
+                return;
+            }
         } else {
             editBtn.click();
         }
@@ -182,127 +168,243 @@
         setTimeout(() => {
             const editContainer = document.querySelector('[data-testid*="customfield_13400"]');
             if (!editContainer) return;
+
             const inputField = editContainer.querySelector('input');
             if (inputField) {
                 const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
                 nativeInputValueSetter.call(inputField, path);
+                
                 inputField.dispatchEvent(new Event('input', { bubbles: true }));
                 inputField.focus();
+
                 setTimeout(() => {
                     const saveBtn = editContainer.querySelector('button[aria-label="Save"], button[data-testid*="save"]');
                     if (saveBtn) saveBtn.click();
                 }, 150);
             }
         }, 300);
-    };
-
-    // ==========================================
-    // 3. XÂY DỰNG FLOATING PANEL (Nằm ngoài React)
-    // ==========================================
-
-    function initFloatingPanel() {
-        if (document.getElementById('mervyn-floating-panel')) return;
-
-        const panel = document.createElement('div');
-        panel.id = 'mervyn-floating-panel';
-        panel.style.cssText = `
-            position: fixed;
-            bottom: 30px;
-            left: 30px; /* Chuyển về góc trái dưới, ít đụng chạm giao diện Jira nhất */
-            z-index: 999999;
-            background: #ffffff;
-            border: 1px solid #dfe1e6;
-            border-radius: 6px;
-            box-shadow: 0 8px 16px -4px rgba(9, 30, 66, 0.25);
-            padding: 12px;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            width: 200px;
-        `;
-
-        panel.innerHTML = `
-            <div id="mfp-timer" style="font-size: 14px; font-weight: bold; text-align: center; color: #172B4D; padding: 4px; border-radius: 3px;">
-                Đang tải giờ...
-            </div>
-            <div id="mfp-gap" style="font-size: 12px; font-weight: bold; text-align: center; padding: 4px; border-radius: 3px; display: none;">
-            </div>
-            <div style="display: flex; gap: 8px; justify-content: center; margin-top: 4px;">
-                <button onclick="mervynOpenU()" style="flex: 1; background: #0c66e4; color: white; border: none; padding: 6px; border-radius: 3px; cursor: pointer; font-weight: bold;">U Drive</button>
-                <button onclick="mervynOpenZ()" style="flex: 1; background: #22a06b; color: white; border: none; padding: 6px; border-radius: 3px; cursor: pointer; font-weight: bold;">Z Drive</button>
-            </div>
-            <button onclick="mervynAutoFill()" style="background: #ebecf0; color: #172b4d; border: none; padding: 6px; border-radius: 3px; cursor: pointer; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                <span>📋</span> Auto-fill Local
-            </button>
-        `;
-        document.body.appendChild(panel);
     }
 
-    function updateFloatingPanel() {
-        const panel = document.getElementById('mervyn-floating-panel');
-        if (!panel) return;
+    function injectPasteIcon() {
+        if (document.getElementById('mervyn-paste-icon')) return;
 
-        // Cập nhật Timer
-        const timerEl = document.getElementById('mfp-timer');
-        let diffMins = getRealMinutesLeft();
-        if (diffMins === null) {
-            timerEl.innerText = "No Deadline";
-            timerEl.style.background = "transparent";
-            timerEl.style.color = "#5E6C84";
-        } else {
-            let absMins = Math.abs(diffMins);
-            let h = Math.floor(absMins / 60);
-            let m = absMins % 60;
-            let timeText = (h > 0 ? `${h}h ` : "") + `${m}m`;
-            
-            if (diffMins > 120) {
-                timerEl.innerText = `⏳ ${timeText}`;
-                timerEl.style.background = "#E3FCEF"; timerEl.style.color = "#006644";
-            } else if (diffMins > 60 && diffMins <= 120) {
-                timerEl.innerText = `⏱ ${timeText}`;
-                timerEl.style.background = "#FFFAE6"; timerEl.style.color = "#FF8B00";
-            } else if (diffMins > 0 && diffMins <= 60) {
-                timerEl.innerText = `🔥 DUE: ${timeText}`;
-                timerEl.style.background = "#FFEBE6"; timerEl.style.color = "#BF2600";
-            } else if (diffMins === 0) {
-                timerEl.innerText = `🔥 DUE NOW`;
-                timerEl.style.background = "#DE350B"; timerEl.style.color = "#FFFFFF";
-            } else {
-                timerEl.innerText = `✖ OVER: ${timeText}`;
-                timerEl.style.background = "#5E6C84"; timerEl.style.color = "#FFFFFF";
+        const headings = document.querySelectorAll('[data-component-selector="jira-issue-field-heading-field-wrapper"]');
+        let lsWrapper = null;
+        for (let w of headings) {
+            if (w.innerText && w.innerText.includes('Local Storage')) {
+                lsWrapper = w;
+                break;
             }
         }
 
-        // Cập nhật Gap
-        const gapEl = document.getElementById('mfp-gap');
+        // Kỹ thuật an toàn: Append vào cuối cùng của thẻ chứa
+        if (lsWrapper) {
+            const icon = document.createElement('span');
+            icon.id = 'mervyn-paste-icon';
+            icon.innerHTML = '📋';
+            icon.style.cssText = `
+                cursor: pointer; 
+                margin-left: 8px; 
+                font-size: 15px; 
+                vertical-align: middle;
+                transition: transform 0.1s ease-in-out;
+            `;
+            icon.title = 'Double-click để Auto-fill đường dẫn U Drive';
+            
+            icon.onmouseover = () => icon.style.transform = 'scale(1.2)';
+            icon.onmouseout = () => icon.style.transform = 'scale(1)';
+            icon.ondblclick = () => fillLocalStorage();
+
+            lsWrapper.appendChild(icon);
+        }
+    }
+
+    // ==========================================
+    // 3. GIAO DIỆN & NÚT BẤM (MỞ FOLDER U & Z) - CHỐNG CRASH BẰNG CSS ORDER
+    // ==========================================
+
+    function openFolder(basePath) {
+        const { assignmentName, clientTag, year, month, day } = getAssignmentData();
+        
+        if (!month) {
+            alert(`⚠️ Lỗi: Không thể mở thư mục vì thiếu thông tin THÁNG!`);
+            return;
+        }
+        
+        let pathParts = [basePath];
+        if (year) pathParts.push(year);
+        pathParts.push(month);
+        if (day) pathParts.push(day);
+        if (clientTag) pathParts.push(clientTag);
+        if (assignmentName) pathParts.push(assignmentName);
+        
+        const fullPath = pathParts.join('\\');
+        
+        const a = document.createElement('a');
+        a.href = "openfolder://" + encodeURIComponent(fullPath);
+        a.click();
+    }
+
+    function createToolButton(id, iconHtml, title, onClickHandler) {
+        const btn = document.createElement('button');
+        btn.id = id;
+        btn.innerHTML = iconHtml; 
+        btn.title = title;
+        btn.style.cssText = `
+            background: transparent;
+            border: none;
+            border-radius: 3px;
+            padding: 0 4px;
+            margin-right: 4px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 32px;
+            transition: background 0.1s ease-out;
+        `;
+        btn.onmouseover = () => btn.style.background = 'rgba(9, 30, 66, 0.08)';
+        btn.onmouseout = () => btn.style.background = 'transparent';
+        btn.onclick = onClickHandler;
+        return btn;
+    }
+
+    function injectFolderButtons() {
+        if (document.getElementById('mervyn-btn-group')) return;
+        
+        let targetBtn = document.querySelector('[data-testid="issue-field.security-level.ui.security-level-view.menu-item.button"]');
+        if (!targetBtn) targetBtn = document.querySelector('button[aria-label="Share"], [data-testid="issue.views.issue-base.foundation.share.share-button.button"]');
+        if (!targetBtn || !targetBtn.parentElement) return; 
+
+        // Kỹ thuật an toàn: Tạo 1 group riêng, chèn vào CUỐI container, dùng order: -1 để ảo thuật đẩy lên ĐẦU
+        const btnGroup = document.createElement('div');
+        btnGroup.id = 'mervyn-btn-group';
+        btnGroup.style.cssText = `display: flex; order: -1; margin-right: 4px;`;
+
+        const iconU = '<span style="background-color: #0c66e4; color: white; font-size: 13px; font-family: sans-serif; font-weight: bold; padding: 2px 7px; border-radius: 3px;">U</span>';
+        const iconZ = '<span style="background-color: #22a06b; color: white; font-size: 13px; font-family: sans-serif; font-weight: bold; padding: 2px 7px; border-radius: 3px;">Z</span>';
+
+        btnGroup.appendChild(createToolButton('btn-open-delivery-folder', iconU, 'Open Delivery (U:)', () => openFolder("U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery")));
+        btnGroup.appendChild(createToolButton('btn-open-ursin-folder', iconZ, 'Open Ursin Photo (Z:)', () => openFolder("Z:\\01.Ursin Photo")));
+
+        targetBtn.parentElement.appendChild(btnGroup); // TUYỆT ĐỐI KHÔNG DÙNG insertBefore
+    }
+
+    function injectTopTimer() {
+        if (document.getElementById('mervyn-top-timer')) return;
+
+        let rovoContainer = document.querySelector('[data-testid="atlassian-navigation.ui.conversation-assistant.app-navigation-ai-mate"]');
+        if (!rovoContainer) {
+            let bellBtn = document.querySelector('[data-testid="atlassian-navigation--notifications-button"]');
+            if (bellBtn) rovoContainer = bellBtn.parentElement;
+        }
+        if (!rovoContainer || !rovoContainer.parentElement) return;
+
+        const timerContainer = document.createElement('div');
+        timerContainer.id = 'mervyn-top-timer';
+        // Tương tự, dùng order: -1 để ép lên trước
+        timerContainer.style.cssText = `
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 12px;
+            height: 32px;
+            order: -1; 
+        `;
+        
+        rovoContainer.parentElement.appendChild(timerContainer); // Chèn an toàn
+    }
+
+    function updateTopTimerUI(diffMins) {
+        let timerEl = document.getElementById('mervyn-top-timer');
+        if (!timerEl) return;
+        if (diffMins === null) { timerEl.innerHTML = ''; return; }
+
+        let absMins = Math.abs(diffMins);
+        let h = Math.floor(absMins / 60);
+        let m = absMins % 60;
+        let timeText = (h > 0 ? `${h}h ` : "") + `${m}m`;
+        let baseCSS = "display: inline-flex; align-items: center; font-size: 14px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 600; padding: 0 10px; border-radius: 3px; height: 26px; letter-spacing: 0.3px;";
+
+        if (diffMins > 120) {
+            timerEl.innerHTML = `<span style="${baseCSS} background: #22A06B; color: #FFFFFF;">⏳ ${timeText}</span>`;
+        } else if (diffMins > 60 && diffMins <= 120) {
+            timerEl.innerHTML = `<span style="${baseCSS} background: #FF991F; color: #172B4D;">⏱ ${timeText}</span>`;
+        } else if (diffMins > 0 && diffMins <= 60) {
+            timerEl.innerHTML = `<span style="${baseCSS} background: #DE350B; color: #FFFFFF;">🔥 ${timeText}</span>`;
+        } else if (diffMins === 0) {
+            timerEl.innerHTML = `<span style="${baseCSS} background: #DE350B; color: #FFFFFF;">🔥 DUE NOW</span>`;
+        } else {
+            timerEl.innerHTML = `<span style="${baseCSS} background: #5E6C84; color: #FFFFFF;">✖ OVER: ${timeText}</span>`;
+        }
+    }
+
+    function updateTimeGap() {
+        const wrappers = document.querySelectorAll('[data-component-selector="jira-issue-field-heading-field-wrapper"]');
+        let targetTimeWrapper = null;
+        let deadlineWrapper = null;
+        
+        for (let w of wrappers) {
+            if (w.innerText && w.innerText.includes('Target time')) targetTimeWrapper = w;
+            if (w.innerText && w.innerText.includes('Deadline, Post-production')) deadlineWrapper = w;
+        }
+
+        if (!targetTimeWrapper || !deadlineWrapper) return;
+
+        let gapDiv = document.getElementById('mervyn-time-gap');
+        if (!gapDiv) {
+            gapDiv = document.createElement('div');
+            gapDiv.id = 'mervyn-time-gap';
+            // Kỹ thuật an toàn: Nhét hẳn vào BÊN TRONG thẻ Wrapper của Target Time, nằm ở dưới cùng
+            targetTimeWrapper.appendChild(gapDiv);
+        }
+
         const targetTime = fetchTargetTimeFromDOM();
         const deadline = fetchDeadlineFromDOM();
-        if (!targetTime || !deadline) {
-            gapEl.style.display = 'none';
-        } else {
-            gapEl.style.display = 'block';
-            const gapMins = Math.floor((deadline - targetTime) / (1000 * 60));
-            let absGap = Math.abs(gapMins);
-            let gh = Math.floor(absGap / 60);
-            let gm = absGap % 60;
-            let gapText = (gapMins < 0 ? "-" : "") + (gh > 0 ? `${gh}h ` : "") + `${gm}m`;
 
-            if (gapMins > 120) {
-                gapEl.style.background = "#22A06B"; gapEl.style.color = "#FFFFFF";
-            } else if (gapMins > 60 && gapMins <= 120) {
-                gapEl.style.background = "#FFC400"; gapEl.style.color = "#172B4D";
-            } else if (gapMins > 30 && gapMins <= 60) {
-                gapEl.style.background = "#FF8B00"; gapEl.style.color = "#FFFFFF";
-            } else {
-                gapEl.style.background = "#DE350B"; gapEl.style.color = "#FFFFFF";
-            }
-            gapEl.innerText = `Gap: ${gapText}`;
+        if (!targetTime || !deadline) {
+            gapDiv.style.display = 'none';
+            return;
+        } else {
+            gapDiv.style.display = 'inline-block';
         }
+
+        const diffMins = Math.floor((deadline - targetTime) / (1000 * 60));
+        let absMins = Math.abs(diffMins);
+        let h = Math.floor(absMins / 60);
+        let m = absMins % 60;
+        let timeText = (diffMins < 0 ? "-" : "") + (h > 0 ? `${h}h ` : "") + `${m}m`;
+
+        let bgColor = "";
+        let textColor = "#FFFFFF"; 
+
+        if (diffMins > 120) {
+            bgColor = "#22A06B"; 
+        } else if (diffMins > 60 && diffMins <= 120) {
+            bgColor = "#FFC400"; 
+            textColor = "#172B4D"; 
+        } else if (diffMins > 30 && diffMins <= 60) {
+            bgColor = "#FF8B00"; 
+        } else {
+            bgColor = "#DE350B"; 
+        }
+
+        gapDiv.style.cssText = `
+            margin: 6px 0 0 0; /* Đổi margin vì bây giờ nó nằm gọn trong hộp Target Time */
+            padding: 3px 8px;
+            border-radius: 3px;
+            background-color: ${bgColor};
+            color: ${textColor};
+            font-size: 12px; 
+            font-weight: bold;
+            display: inline-block;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        `;
+        gapDiv.innerHTML = `⏱ Gap: ${timeText}`;
     }
 
     // ==========================================
-    // 4. BÁO THỨC & TAB TITLE BLINKER
+    // 4. CÁC HÀM ALARMER (NHÁY TAB & POPUP - GIỮ NGUYÊN BẢN 6.19 CHUẨN)
     // ==========================================
 
     function setEmojiFavicon(emoji) {
@@ -311,11 +413,15 @@
         const ctx = canvas.getContext('2d');
         ctx.font = '55px sans-serif';
         ctx.fillText(emoji, 0, 50);
+
         let link = document.querySelector("link[rel*='icon']");
         if (!link) {
-            link = document.createElement('link'); link.rel = 'shortcut icon'; document.head.appendChild(link);
+            link = document.createElement('link');
+            link.rel = 'shortcut icon';
+            document.head.appendChild(link);
         }
-        link.type = 'image/x-icon'; link.href = canvas.toDataURL();
+        link.type = 'image/x-icon';
+        link.href = canvas.toDataURL();
     }
 
     function restoreOriginalFavicon() {
@@ -326,12 +432,17 @@
     function updateBlinker(emoji, minsLeft) {
         currentEmoji = emoji;
         currentMinsLeft = minsLeft;
+        
         if (!blinkInterval) {
             blinkInterval = setInterval(() => {
                 isAltState = !isAltState;
                 let cleanTitle = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
-                if (isAltState) setEmojiFavicon(currentEmoji);
-                else restoreOriginalFavicon();
+
+                if (isAltState) {
+                    setEmojiFavicon(currentEmoji); 
+                } else {
+                    restoreOriginalFavicon();      
+                }
                 document.title = `[${currentMinsLeft}m] ${cleanTitle}`;
             }, 1000); 
         }
@@ -339,7 +450,9 @@
 
     function stopBlinking() {
         if (blinkInterval) {
-            clearInterval(blinkInterval); blinkInterval = null; restoreOriginalFavicon();
+            clearInterval(blinkInterval);
+            blinkInterval = null;
+            restoreOriginalFavicon();
         }
         document.title = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
     }
@@ -350,37 +463,51 @@
         GM_notification({
             title: `${emoji} JIRA WARNING: DEADLINE SẮP TỚI!`,
             text: `Task: ${tagText}${assignmentName}\nThời gian còn lại: ${minsLeft} phút.`,
-            timeout: 10000, silent: false   
+            timeout: 10000, 
+            silent: false   
         });
     }
 
     function processAlarms(diffMins) {
         if (diffMins === null || diffMins < 0 || diffMins > 60 || isTaskClosed()) {
             if (currentAlertLevel !== 0) {
-                stopBlinking(); currentAlertLevel = 0; notifiedLevel = 0;
+                stopBlinking();
+                currentAlertLevel = 0;
+                notifiedLevel = 0;
             }
             return; 
         }
+
         const assigneeField = document.querySelector('[data-testid="issue.views.field.user.assignee"]');
         const isMervyn = assigneeField && assigneeField.innerText.includes(TARGET_ASSIGNEE);
-        let newLevel = 0; let newEmoji = ''; 
+        const shouldNotify = isMervyn;
+
+        let newLevel = 0;
+        let newEmoji = ''; 
+        
         if (diffMins <= 10) { newLevel = 3; newEmoji = '🔴'; }
         else if (diffMins <= 30) { newLevel = 2; newEmoji = '🟠'; }
         else if (diffMins <= 60) { newLevel = 1; newEmoji = '🟡'; }
 
         if (currentAlertLevel !== newLevel) {
-            updateBlinker(newEmoji, diffMins); currentAlertLevel = newLevel;
-        } else { currentMinsLeft = diffMins; }
+            updateBlinker(newEmoji, diffMins);
+            currentAlertLevel = newLevel;
+        } else {
+            currentMinsLeft = diffMins; 
+        }
 
-        if (isMervyn) {
+        if (shouldNotify) {
             if (notifiedLevel !== newLevel) {
-                sendWindowsNotification(diffMins, newEmoji); notifiedLevel = newLevel;
+                sendWindowsNotification(diffMins, newEmoji);
+                notifiedLevel = newLevel;
             }
-        } else { notifiedLevel = newLevel; }
+        } else {
+            notifiedLevel = newLevel; 
+        }
     }
 
     // ==========================================
-    // 5. MAIN BACKGROUND LOOP (An toàn tuyệt đối)
+    // 5. MAIN BACKGROUND LOOP 
     // ==========================================
 
     setInterval(() => {
@@ -393,23 +520,32 @@
                 notifiedLevel = 0;
             }
 
-            if (!location.pathname.includes('/browse/')) {
-                const panel = document.getElementById('mervyn-floating-panel');
-                if (panel) panel.style.display = 'none'; // Ẩn panel nếu không ở trang chi tiết Task
+            if (!location.pathname.includes('/browse/')) return;
+
+            const issueTitle = document.querySelector('h1[data-testid="issue.views.issue-base.foundation.summary.heading"]');
+            if (!issueTitle) return; 
+
+            // Nếu người dùng đang gõ chữ vào khung comment/field thì tạm dừng thao tác DOM để Jira xử lý mượt mà
+            const activeInput = document.activeElement;
+            const isTyping = activeInput && (activeInput.tagName === 'INPUT' || activeInput.tagName === 'TEXTAREA' || activeInput.isContentEditable);
+            if (isTyping) {
+                let diffMins = getRealMinutesLeft();
+                processAlarms(diffMins);
+                updateTopTimerUI(diffMins);
                 return;
             }
 
-            // Đảm bảo Panel luôn tồn tại và hiển thị khi vào Task
-            initFloatingPanel();
-            const panel = document.getElementById('mervyn-floating-panel');
-            if (panel) panel.style.display = 'flex';
-
             let diffMins = getRealMinutesLeft();
             processAlarms(diffMins);
-            updateFloatingPanel(); 
+            updateTopTimerUI(diffMins);
+
+            injectFolderButtons();
+            injectTopTimer();
+            injectPasteIcon(); 
+            updateTimeGap(); 
             
         } catch (error) {
-            console.log("Jira Script Pro - Có lỗi nhẹ nhưng đã được cách ly:", error);
+            console.log("Jira Script Pro - Đã chặn lỗi:", error);
         }
     }, 1500); 
 
