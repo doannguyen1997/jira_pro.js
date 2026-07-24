@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.14
-// @description  Bản 6.14: Fix triệt để lỗi kẹt Loading (Skeleton) bằng chốt chặn an toàn và Try/Catch.
+// @version      6.15
+// @description  Bản 6.15: Thêm điều kiện check trạng thái loading animation của Jira để tránh kẹt nút.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -131,15 +131,12 @@
         return false;
     }
 
-    function isUserEditing() {
-        const active = document.activeElement;
-        const isTyping = active && (
-            active.tagName === 'INPUT' || 
-            active.tagName === 'TEXTAREA' || 
-            active.isContentEditable || 
-            active.closest('[role="textbox"]')
-        );
-        return isTyping || document.querySelector('[data-testid*="edit-view"]') !== null;
+    function isJiraBusy() {
+        // Kiểm tra xem có đang có animation loading (vòng tròn quay ở nút status hoặc toàn trang) không
+        const activeSpinner = document.querySelector('.css-117hx84, [aria-busy="true"], svg animateTransform');
+        const activeInput = document.activeElement;
+        const isTyping = activeInput && (activeInput.tagName === 'INPUT' || activeInput.tagName === 'TEXTAREA' || activeInput.isContentEditable);
+        return activeSpinner !== null || isTyping || document.querySelector('[data-testid*="edit-view"]') !== null;
     }
 
     // ==========================================
@@ -494,7 +491,7 @@
     }
 
     // ==========================================
-    // 5. MAIN BACKGROUND LOOP (BỌC TRY-CATCH BẢO VỆ JIRA)
+    // 5. MAIN BACKGROUND LOOP (KIỂM TRA JIRA BUSY TRƯỚC KHI CAN THIỆP)
     // ==========================================
 
     setInterval(() => {
@@ -509,32 +506,26 @@
 
             if (!location.pathname.includes('/browse/')) return;
 
-            // CHỐT CHẶN AN TOÀN: Đảm bảo giao diện Jira đã load xong tiêu đề Task, không còn mờ mờ skeleton
             const issueTitle = document.querySelector('h1[data-testid="issue.views.issue-base.foundation.summary.heading"]');
-            if (!issueTitle) return; // Đang ở dạng Skeleton -> Quay xe lập tức, không đụng vào!
+            if (!issueTitle) return; 
 
-            // KIỂM TRA: Đang thao tác phím -> Tạm ngưng can thiệp giao diện
-            if (isUserEditing()) {
-                let diffMins = getRealMinutesLeft();
-                processAlarms(diffMins); 
-                updateTopTimerUI(diffMins); 
-                updateTimeGap();
+            let diffMins = getRealMinutesLeft();
+            processAlarms(diffMins);
+            updateTopTimerUI(diffMins);
+
+            // CHỐT CHẶN: Nếu Jira đang bận load (In progress có vòng xoay, hoặc đang gõ chữ) -> KHÔNG CHÈN NÚT ĐỂ TRÁNH TREO
+            if (isJiraBusy()) {
                 return; 
             }
 
-            // Giao diện tĩnh -> Chèn các nút và update bình thường
+            // Jira rảnh rỗi -> Tiến hành chèn/cập nhật nút bình thường
             injectFolderButtons();
             injectTopTimer();
             injectPasteIcon(); 
             updateTimeGap(); 
             
-            let diffMins = getRealMinutesLeft();
-            updateTopTimerUI(diffMins);
-            processAlarms(diffMins);
-            
         } catch (error) {
-            // Nếu Jira có thay đổi gì đó khiến script lỗi, nó sẽ nuốt gọn tại đây để Jira không bị sập theo
-            console.log("Jira Script Pro - Ngăn chặn lỗi treo trang:", error);
+            console.log("Jira Script Pro - Đã chặn lỗi xung đột:", error);
         }
     }, 1500); 
 
