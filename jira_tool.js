@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.15
-// @description  Bản 6.15: Thêm điều kiện check trạng thái loading animation của Jira để tránh kẹt nút.
+// @version      6.16
+// @description  Bản 6.16: Thuật toán ghép đường dẫn U/Z linh hoạt, chỉ báo lỗi khi thiếu Tháng.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -132,7 +132,6 @@
     }
 
     function isJiraBusy() {
-        // Kiểm tra xem có đang có animation loading (vòng tròn quay ở nút status hoặc toàn trang) không
         const activeSpinner = document.querySelector('.css-117hx84, [aria-busy="true"], svg animateTransform');
         const activeInput = document.activeElement;
         const isTyping = activeInput && (activeInput.tagName === 'INPUT' || activeInput.tagName === 'TEXTAREA' || activeInput.isContentEditable);
@@ -145,12 +144,22 @@
 
     function fillLocalStorage() {
         const { assignmentName, clientTag, year, month, day } = getAssignmentData();
-        if (!assignmentName || !year || !month || !day || !clientTag) {
-            alert("⚠️ Không đủ thông tin (Name, Tag, Date) để tạo link U Drive!");
+        
+        // CHỈ BÁO LỖI NẾU THIẾU THÁNG
+        if (!month) {
+            alert("⚠️ Lỗi: Không thể tạo đường dẫn vì không tìm thấy thông tin THÁNG!");
             return;
         }
         
-        const path = `U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery\\${year}\\${month}\\${day}\\${clientTag}\\${assignmentName}`;
+        // Ghép đường dẫn linh hoạt: Có gì ghép nấy
+        let pathParts = ["U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery"];
+        if (year) pathParts.push(year);
+        pathParts.push(month);
+        if (day) pathParts.push(day);
+        if (clientTag) pathParts.push(clientTag);
+        if (assignmentName) pathParts.push(assignmentName);
+        
+        const path = pathParts.join('\\');
 
         const editBtn = document.querySelector('button[aria-label="Edit Local Storage"]');
         if (!editBtn) {
@@ -219,13 +228,28 @@
     }
 
     // ==========================================
-    // 3. GIAO DIỆN & NÚT BẤM
+    // 3. GIAO DIỆN & NÚT BẤM (MỞ FOLDER U & Z)
     // ==========================================
 
     function openFolder(basePath) {
         const { assignmentName, clientTag, year, month, day } = getAssignmentData();
-        if (!assignmentName || !year || !month || !day || !clientTag) return;
-        const fullPath = `${basePath}\\${year}\\${month}\\${day}\\${clientTag}\\${assignmentName}`;
+        
+        // CHỈ BÁO LỖI NẾU THIẾU THÁNG
+        if (!month) {
+            alert(`⚠️ Lỗi: Không thể mở thư mục vì thiếu thông tin THÁNG!`);
+            return;
+        }
+        
+        // Ghép đường dẫn linh hoạt: Có gì ghép nấy
+        let pathParts = [basePath];
+        if (year) pathParts.push(year);
+        pathParts.push(month);
+        if (day) pathParts.push(day);
+        if (clientTag) pathParts.push(clientTag);
+        if (assignmentName) pathParts.push(assignmentName);
+        
+        const fullPath = pathParts.join('\\');
+        
         const a = document.createElement('a');
         a.href = "openfolder://" + encodeURIComponent(fullPath);
         a.click();
@@ -491,7 +515,7 @@
     }
 
     // ==========================================
-    // 5. MAIN BACKGROUND LOOP (KIỂM TRA JIRA BUSY TRƯỚC KHI CAN THIỆP)
+    // 5. MAIN BACKGROUND LOOP
     // ==========================================
 
     setInterval(() => {
@@ -513,19 +537,17 @@
             processAlarms(diffMins);
             updateTopTimerUI(diffMins);
 
-            // CHỐT CHẶN: Nếu Jira đang bận load (In progress có vòng xoay, hoặc đang gõ chữ) -> KHÔNG CHÈN NÚT ĐỂ TRÁNH TREO
             if (isJiraBusy()) {
                 return; 
             }
 
-            // Jira rảnh rỗi -> Tiến hành chèn/cập nhật nút bình thường
             injectFolderButtons();
             injectTopTimer();
             injectPasteIcon(); 
             updateTimeGap(); 
             
         } catch (error) {
-            console.log("Jira Script Pro - Đã chặn lỗi xung đột:", error);
+            console.log("Jira Script Pro - Đã chặn lỗi:", error);
         }
     }, 1500); 
 
