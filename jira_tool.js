@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
-// @version      6.18
-// @description  Bản 6.18: Fix lỗi 2 chấm, chỉ nháy icon và ghim cố định cụm thời gian [xm] trên tiêu đề Tab.
+// @version      6.19
+// @description  Bản 6.19: Fix triệt để lỗi 2 chấm. Chỉ nháy logo (Favicon), ghim thời gian [xm] trên Text.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -431,7 +431,7 @@
         if (link) link.href = '/favicon.ico';
     }
 
-    // HÀM MỚI: Chỉ khởi tạo lại khi nháy để dọn sạch TẤT CẢ rác cũ
+    // HÀM MỚI: Chỉ nháy Favicon, cố định Text để không bị 2 chấm
     function updateBlinker(emoji, minsLeft) {
         currentEmoji = emoji;
         currentMinsLeft = minsLeft;
@@ -440,19 +440,17 @@
             blinkInterval = setInterval(() => {
                 isAltState = !isAltState;
                 
-                // Lấy tiêu đề thực tế và quét sạch sành sanh mọi icon rác + cụm thời gian cũ
-                // Regex này bẻ gãy mọi tổ hợp cộng dồn thừa mứa
+                // Lấy tiêu đề sạch rác
                 let cleanTitle = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
 
                 if (isAltState) {
-                    setEmojiFavicon(currentEmoji);
-                    // Hiển thị cả Icon và thời gian
-                    document.title = `${currentEmoji} [${currentMinsLeft}m] ${cleanTitle}`;
+                    setEmojiFavicon(currentEmoji); // Chỉ đổi Favicon
                 } else {
-                    restoreOriginalFavicon();
-                    // Chỉ giấu Icon đi, giữ nguyên thời gian [xm]
-                    document.title = `[${currentMinsLeft}m] ${cleanTitle}`;
+                    restoreOriginalFavicon();      // Trả lại Favicon gốc Jira
                 }
+                
+                // Ghim cứng cụm [35m], tuyệt đối không nối thêm emoji vào Text nữa
+                document.title = `[${currentMinsLeft}m] ${cleanTitle}`;
             }, 1000); 
         }
     }
@@ -463,7 +461,7 @@
             blinkInterval = null;
             restoreOriginalFavicon();
         }
-        // Ép dọn dẹp lại title về sạch bóng khi tắt
+        // Dọn dẹp lại Title về trạng thái nguyên thủy khi tắt
         document.title = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
     }
 
