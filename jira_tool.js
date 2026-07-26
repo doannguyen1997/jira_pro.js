@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Jira Tool Pro (Triple Buttons & Smart Slack)
+// @name         Jira Folder Opener & Deadline Pro (Final)
 // @namespace    http://tampermonkey.net/
 // @version      6.37
 // @description  Bản 6.37: Đổi icon Target thành đồng hồ ⏱. Cập nhật logic màu sắc Slack form (>90m xanh, <30m đỏ, <10m SOS), in đậm remaining và thêm Thank you.
