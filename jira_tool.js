@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Jira Folder Opener & Deadline Pro (Final)
+// @name         Jira Tool Pro (Triple Buttons & Smart Slack)
 // @namespace    http://tampermonkey.net/
-// @version      6.37
-// @description  Bản 6.37: Đổi icon Target thành đồng hồ ⏱. Cập nhật logic màu sắc Slack form (>90m xanh, <30m đỏ, <10m SOS), in đậm remaining và thêm Thank you.
+// @version      6.38
+// @description  Bản 6.38: Clean code, fix triệt để xung đột script và lỗi hiển thị font.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -25,20 +25,14 @@
     let cachedTargetDate = null;
     let currentUrl = location.href;
 
-    // ==========================================
-    // 1. QUY TẮC MÀU SẮC & ICON TRẠNG THÁI
-    // ==========================================
     function getStatusStyle(mins) {
         if (mins > 120) return { bg: '#22A06B', color: '#ffffff', icon: '⏳' };
         if (mins > 60) return { bg: '#FFC400', color: '#172B4D', icon: '🟡' }; 
         if (mins > 10) return { bg: '#FF991F', color: '#172B4D', icon: '🟠' }; 
-        if (mins > 0) return { bg: '#DE350B', color: '#ffffff', icon: '🔴' }; // Giữ nguyên chấm đỏ khẩn cấp
+        if (mins > 0) return { bg: '#DE350B', color: '#ffffff', icon: '🔴' };  
         return { bg: '#5E6C84', color: '#ffffff', icon: '✖' };                 
     }
 
-    // ==========================================
-    // 2. GIAO DIỆN NHỎ GỌN (BỘ 3 NÚT: U - Z - S)
-    // ==========================================
     let shadowRoot = null;
 
     function initShadowPanel() {
@@ -100,15 +94,15 @@
         const driveRow = document.createElement('div');
         driveRow.style.cssText = 'display: flex; gap: 4px;'; 
         
-        const btnU = createSmartBtn('U', '#0c66e4', "Click: Mở | Dbl-Click: Copy U", 
+        const btnU = createSmartBtn('U', '#0c66e4', "Click: Open | Dbl-Click: Copy U", 
             () => openFolder("U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery"),
             () => copyFolder("U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery")
         );
-        const btnZ = createSmartBtn('Z', '#22a06b', "Click: Mở | Dbl-Click: Copy Z", 
+        const btnZ = createSmartBtn('Z', '#22a06b', "Click: Open | Dbl-Click: Copy Z", 
             () => openFolder("Z:\\01.Ursin Photo"),
             () => copyFolder("Z:\\01.Ursin Photo")
         );
-        const btnS = createSmartBtn('S', '#172b4d', "Dbl-Click: Copy form QC2 Slack", 
+        const btnS = createSmartBtn('S', '#172b4d', "Dbl-Click: Copy Slack Form", 
             () => {}, 
             copySlackMessage
         );
@@ -139,9 +133,7 @@
         btn.addEventListener('click', (e) => { 
             e.stopPropagation(); e.preventDefault(); 
             if (clickTimer) clearTimeout(clickTimer);
-            clickTimer = setTimeout(() => {
-                singleAction();
-            }, 250); 
+            clickTimer = setTimeout(() => { singleAction(); }, 250); 
         });
 
         btn.addEventListener('dblclick', (e) => {
@@ -153,10 +145,6 @@
         return btn;
     }
 
-
-    // ==========================================
-    // 3. ĐỌC DỮ LIỆU HTML TĨNH LẶNG
-    // ==========================================
     function getAssignmentData() {
         try {
             let year = null, month = null, day = null;
@@ -228,10 +216,6 @@
         } catch(e) { return false; }
     }
 
-
-    // ==========================================
-    // 4. MỞ THƯ MỤC & COPY ĐƯỜNG DẪN / TIN NHẮN
-    // ==========================================
     function buildPath(basePath) {
         const { assignmentName, clientTag, year, month, day } = getAssignmentData();
         if (!month) return null;
@@ -247,7 +231,7 @@
 
     function openFolder(basePath) {
         const path = buildPath(basePath);
-        if (!path) { alert(`⚠️ Jira chưa load xong dữ liệu. Vui lòng chờ 1 lát!`); return; }
+        if (!path) { alert(`⚠️ Vui lòng chờ Jira load xong dữ liệu!`); return; }
         const a = document.createElement('a');
         a.href = "openfolder://" + encodeURIComponent(path);
         a.click();
@@ -257,12 +241,11 @@
         const path = buildPath(basePath);
         if (path) {
             navigator.clipboard.writeText(path)
-                .then(() => showToast("Đã Copy đường dẫn thư mục"))
+                .then(() => showToast("Copied path!"))
                 .catch(e => console.error(e));
         }
     }
 
-    // NÂNG CẤP: Form Slack theo yêu cầu chuẩn
     function copySlackMessage() {
         const { clientTag } = getAssignmentData();
         const tagDisplay = clientTag ? clientTag : "N/A";
@@ -284,10 +267,8 @@
             let h = Math.floor(absMins / 60); let m = absMins % 60;
             let sign = diffMins < 0 ? "-" : "";
             
-            // In đậm số giờ còn lại (sử dụng dấu * cho Slack)
             remainingStr = ` *(${sign}${h > 0 ? h + 'h ' : ''}${m}m remaining)*`;
 
-            // Phân tầng Icon Slack
             if (diffMins > 90) statusIcon = "🟢";
             else if (diffMins > 30) statusIcon = "🟠";
             else if (diffMins >= 10) statusIcon = "🔴";
@@ -297,7 +278,7 @@
         const msg = `Could you please help with this QC2?\n• ${location.href}, ${tagDisplay}\n• ${deadlineStr}${remainingStr} ${statusIcon}\nThank you!`;
         
         navigator.clipboard.writeText(msg)
-            .then(() => showToast("Đã Copy form Slack QC2"))
+            .then(() => showToast("Copied Slack form!"))
             .catch(e => console.error(e));
     }
 
@@ -318,10 +299,6 @@
         }, 2000);
     }
 
-
-    // ==========================================
-    // 5. CẬP NHẬT GIAO DIỆN & BÁO ĐỘNG
-    // ==========================================
     function setEmojiFavicon(emoji) {
         const canvas = document.createElement('canvas'); canvas.height = 64; canvas.width = 64;
         const ctx = canvas.getContext('2d'); ctx.font = '55px sans-serif'; ctx.fillText(emoji, 0, 50);
@@ -379,7 +356,6 @@
         const gapMins = Math.floor((cachedDeadlineDate - cachedTargetDate) / (1000 * 60));
         const style = getStatusStyle(gapMins);
 
-        // Đổi icon Target Gap thành đồng hồ xám trắng ⏱
         gapUI.innerText = `⏱ ${formatTimeText(gapMins)}`;
         gapUI.style.background = style.bg;
         gapUI.style.color = style.color;
@@ -428,10 +404,6 @@
         }
     }
 
-
-    // ==========================================
-    // 6. MAIN ENGINE
-    // ==========================================
     function tickClock() {
         if (location.href !== currentUrl) {
             currentUrl = location.href;
