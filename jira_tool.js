@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Jira Tool Pro (Triple Buttons & Smart Slack)
 // @namespace    http://tampermonkey.net/
-// @version      6.38
-// @description  Bản 6.38: Clean code, fix triệt để xung đột script và lỗi hiển thị font.
+// @version      6.40
+// @description  Bản 6.40: Bỏ ký tự @ trước tên Assignee trong form Slack.
 // @match        *://kolbiss.jira.com/browse/*
 // @grant        GM_notification
 // @updateURL    https://jira-pro-js.pages.dev/jira_tool.js
@@ -25,14 +25,20 @@
     let cachedTargetDate = null;
     let currentUrl = location.href;
 
+    // ==========================================
+    // 1. QUY TẮC MÀU SẮC & ICON TRẠNG THÁI
+    // ==========================================
     function getStatusStyle(mins) {
         if (mins > 120) return { bg: '#22A06B', color: '#ffffff', icon: '⏳' };
         if (mins > 60) return { bg: '#FFC400', color: '#172B4D', icon: '🟡' }; 
         if (mins > 10) return { bg: '#FF991F', color: '#172B4D', icon: '🟠' }; 
-        if (mins > 0) return { bg: '#DE350B', color: '#ffffff', icon: '🔴' };  
+        if (mins > 0) return { bg: '#DE350B', color: '#ffffff', icon: '⏰' }; 
         return { bg: '#5E6C84', color: '#ffffff', icon: '✖' };                 
     }
 
+    // ==========================================
+    // 2. GIAO DIỆN NHỎ GỌN (BỘ 3 NÚT)
+    // ==========================================
     let shadowRoot = null;
 
     function initShadowPanel() {
@@ -94,15 +100,15 @@
         const driveRow = document.createElement('div');
         driveRow.style.cssText = 'display: flex; gap: 4px;'; 
         
-        const btnU = createSmartBtn('U', '#0c66e4', "Click: Open | Dbl-Click: Copy U", 
+        const btnU = createSmartBtn('U', '#0c66e4', "Click: Mở | Dbl-Click: Copy U", 
             () => openFolder("U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery"),
             () => copyFolder("U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery")
         );
-        const btnZ = createSmartBtn('Z', '#22a06b', "Click: Open | Dbl-Click: Copy Z", 
+        const btnZ = createSmartBtn('Z', '#22a06b', "Click: Mở | Dbl-Click: Copy Z", 
             () => openFolder("Z:\\01.Ursin Photo"),
             () => copyFolder("Z:\\01.Ursin Photo")
         );
-        const btnS = createSmartBtn('S', '#172b4d', "Dbl-Click: Copy Slack Form", 
+        const btnS = createSmartBtn('S', '#172b4d', "Dbl-Click: Copy form QC2 Slack", 
             () => {}, 
             copySlackMessage
         );
@@ -145,6 +151,10 @@
         return btn;
     }
 
+
+    // ==========================================
+    // 3. ĐỌC DỮ LIỆU HTML TĨNH LẶNG
+    // ==========================================
     function getAssignmentData() {
         try {
             let year = null, month = null, day = null;
@@ -216,6 +226,10 @@
         } catch(e) { return false; }
     }
 
+
+    // ==========================================
+    // 4. MỞ THƯ MỤC & COPY ĐƯỜNG DẪN / TIN NHẮN
+    // ==========================================
     function buildPath(basePath) {
         const { assignmentName, clientTag, year, month, day } = getAssignmentData();
         if (!month) return null;
@@ -246,12 +260,14 @@
         }
     }
 
+    // Trích xuất tên Assignee và Copy Rich Text
     function copySlackMessage() {
         const { clientTag } = getAssignmentData();
         const tagDisplay = clientTag ? clientTag : "N/A";
         
         let deadlineStr = "N/A";
-        let remainingStr = "";
+        let remainingStrPlain = "";
+        let remainingStrHtml = "";
         let statusIcon = "🟢"; 
 
         if (cachedDeadlineDate) {
@@ -267,7 +283,10 @@
             let h = Math.floor(absMins / 60); let m = absMins % 60;
             let sign = diffMins < 0 ? "-" : "";
             
-            remainingStr = ` *(${sign}${h > 0 ? h + 'h ' : ''}${m}m remaining)*`;
+            let timeText = `(${sign}${h > 0 ? h + 'h ' : ''}${m}m remaining)`;
+            
+            remainingStrPlain = ` ${timeText}`;
+            remainingStrHtml = ` <b>${timeText}</b>`; 
 
             if (diffMins > 90) statusIcon = "🟢";
             else if (diffMins > 30) statusIcon = "🟠";
@@ -275,11 +294,39 @@
             else statusIcon = "🆘";
         }
 
-        const msg = `Could you please help with this QC2?\n• ${location.href}, ${tagDisplay}\n• ${deadlineStr}${remainingStr} ${statusIcon}\nThank you!`;
+        // Tự động tìm tên English (Nằm trong ngoặc đơn) của Assignee
+        let assigneeName = "Team";
+        try {
+            const assigneeField = document.querySelector('[data-testid="issue.views.field.user.assignee"]');
+            if (assigneeField && assigneeField.innerText) {
+                const match = assigneeField.innerText.match(/\(([^)]+)\)/);
+                if (match && match[1]) {
+                    assigneeName = match[1].trim();
+                }
+            }
+        } catch(e) {}
+
+        // Đã bỏ ký tự @ trước tên assigneeName
+        const plainText = `Hi ${assigneeName},\nCould you please help with this QC2?\n• ${location.href}, ${tagDisplay}\n• Deadline: ${deadlineStr}${remainingStrPlain} ${statusIcon}\nThank you!`;
         
-        navigator.clipboard.writeText(msg)
-            .then(() => showToast("Copied Slack form!"))
-            .catch(e => console.error(e));
+        const htmlText = `Hi ${assigneeName},<br>Could you please help with this QC2?<br>• <a href="${location.href}">${location.href}</a>, ${tagDisplay}<br>• Deadline: ${deadlineStr}${remainingStrHtml} ${statusIcon}<br>Thank you!`;
+
+        try {
+            const clipboardItem = new ClipboardItem({
+                'text/plain': new Blob([plainText], { type: 'text/plain' }),
+                'text/html': new Blob([htmlText], { type: 'text/html' })
+            });
+            
+            navigator.clipboard.write([clipboardItem])
+                .then(() => showToast("Copied Slack form!"))
+                .catch(err => {
+                    navigator.clipboard.writeText(plainText);
+                    showToast("Copied Slack (Plain Text)!");
+                });
+        } catch (e) {
+            navigator.clipboard.writeText(plainText);
+            showToast("Copied Slack form!");
+        }
     }
 
     function showToast(message) {
@@ -299,6 +346,9 @@
         }, 2000);
     }
 
+    // ==========================================
+    // 5. CẬP NHẬT GIAO DIỆN & BÁO ĐỘNG
+    // ==========================================
     function setEmojiFavicon(emoji) {
         const canvas = document.createElement('canvas'); canvas.height = 64; canvas.width = 64;
         const ctx = canvas.getContext('2d'); ctx.font = '55px sans-serif'; ctx.fillText(emoji, 0, 50);
@@ -316,7 +366,7 @@
                 if (blinkState) setEmojiFavicon(emoji);
                 else { let l = document.querySelector("link[rel*='icon']"); if(l) l.href = '/favicon.ico'; }
                 
-                let cleanTitle = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
+                let cleanTitle = document.title.replace(/^(🟡|🟠|🔴|⏰|💥|\[\d+m\]|\s)+/g, '').trim();
                 document.title = `[${minsLeft}m] ${cleanTitle}`;
                 blinkTimeout = setTimeout(loopBlink, 1000);
             };
@@ -328,7 +378,7 @@
         isBlinking = false;
         clearTimeout(blinkTimeout);
         let l = document.querySelector("link[rel*='icon']"); if(l) l.href = '/favicon.ico';
-        document.title = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
+        document.title = document.title.replace(/^(🟡|🟠|🔴|⏰|💥|\[\d+m\]|\s)+/g, '').trim();
     }
 
     function sendWindowsNotification(minsLeft, emoji) {
@@ -404,6 +454,9 @@
         }
     }
 
+    // ==========================================
+    // 6. MAIN ENGINE
+    // ==========================================
     function tickClock() {
         if (location.href !== currentUrl) {
             currentUrl = location.href;
