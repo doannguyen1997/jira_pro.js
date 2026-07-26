@@ -14,8 +14,8 @@
 
     const TARGET_ASSIGNEE = "E- Nguyen Quoc Doan (Mervyn) OS-V QS - XO";
 
-    let currentAlertLevel = 0;
-    let notifiedLevel = 0;
+    let currentAlertLevel = 0; 
+    let notifiedLevel = 0;     
     let isBlinking = false;
     let blinkState = false;
     let blinkTimeout = null;
@@ -30,10 +30,10 @@
     // ==========================================
     function getStatusStyle(mins) {
         if (mins > 120) return { bg: '#22A06B', color: '#ffffff', icon: '⏳' };
-        if (mins > 60) return { bg: '#FFC400', color: '#172B4D', icon: '🟡' };
-        if (mins > 10) return { bg: '#FF991F', color: '#172B4D', icon: '🟠' };
+        if (mins > 60) return { bg: '#FFC400', color: '#172B4D', icon: '🟡' }; 
+        if (mins > 10) return { bg: '#FF991F', color: '#172B4D', icon: '🟠' }; 
         if (mins > 0) return { bg: '#DE350B', color: '#ffffff', icon: '🔴' }; // Giữ nguyên chấm đỏ khẩn cấp
-        return { bg: '#5E6C84', color: '#ffffff', icon: '✖' };
+        return { bg: '#5E6C84', color: '#ffffff', icon: '✖' };                 
     }
 
     // ==========================================
@@ -63,7 +63,7 @@
             flex-direction: column;
             overflow: hidden;
         `;
-
+        
         const labelStyle = 'font-size: 9px; color: #5e6c84; font-weight: 700; text-transform: uppercase; margin-bottom: 3px; letter-spacing: 0.3px;';
         const boxStyle = 'font-size: 12px; font-weight: bold; padding: 4px; border-radius: 3px; text-align: center; background: #ebecf0; color: #172b4d; transition: all 0.3s; line-height: 1.2;';
 
@@ -98,22 +98,22 @@
         actionZone.style.cssText = 'padding: 8px; background: #fafbfc;';
 
         const driveRow = document.createElement('div');
-        driveRow.style.cssText = 'display: flex; gap: 4px;';
-
-        const btnU = createSmartBtn('U', '#0c66e4', "Click: Mở | Dbl-Click: Copy U",
+        driveRow.style.cssText = 'display: flex; gap: 4px;'; 
+        
+        const btnU = createSmartBtn('U', '#0c66e4', "Click: Mở | Dbl-Click: Copy U", 
             () => openFolder("U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery"),
             () => copyFolder("U:\\Delivery\\Image Desk Dropbox\\ImageDesk Delivery")
         );
-        const btnZ = createSmartBtn('Z', '#22a06b', "Click: Mở | Dbl-Click: Copy Z",
+        const btnZ = createSmartBtn('Z', '#22a06b', "Click: Mở | Dbl-Click: Copy Z", 
             () => openFolder("Z:\\01.Ursin Photo"),
             () => copyFolder("Z:\\01.Ursin Photo")
         );
-        const btnS = createSmartBtn('S', '#172b4d', "Dbl-Click: Copy form QC2 Slack",
-            () => {},
+        const btnS = createSmartBtn('S', '#172b4d', "Dbl-Click: Copy form QC2 Slack", 
+            () => {}, 
             copySlackMessage
         );
-
-        driveRow.appendChild(btnU);
+        
+        driveRow.appendChild(btnU); 
         driveRow.appendChild(btnZ);
         driveRow.appendChild(btnS);
         actionZone.appendChild(driveRow);
@@ -128,20 +128,20 @@
         btn.title = title;
         btn.style.cssText = `
             flex: 1; height: 26px; background: ${bgColor}; color: white; border: none;
-            border-radius: 3px; font-weight: 600; font-size: 11px; cursor: pointer;
+            border-radius: 3px; font-weight: 600; font-size: 11px; cursor: pointer; 
             transition: filter 0.2s; display: flex; align-items: center; justify-content: center;
         `;
         btn.onmouseover = () => btn.style.filter = 'brightness(1.15)';
         btn.onmouseout = () => btn.style.filter = 'brightness(1)';
-
+        
         let clickTimer = null;
-
-        btn.addEventListener('click', (e) => {
-            e.stopPropagation(); e.preventDefault();
+        
+        btn.addEventListener('click', (e) => { 
+            e.stopPropagation(); e.preventDefault(); 
             if (clickTimer) clearTimeout(clickTimer);
             clickTimer = setTimeout(() => {
                 singleAction();
-            }, 250);
+            }, 250); 
         });
 
         btn.addEventListener('dblclick', (e) => {
@@ -149,7 +149,7 @@
             if (clickTimer) clearTimeout(clickTimer);
             dblAction();
         });
-
+        
         return btn;
     }
 
@@ -187,7 +187,7 @@
             const clientTag = clientTagEl ? clientTagEl.innerText.trim() : null;
 
             return { assignmentName, clientTag, year, month, day };
-        } catch (error) { return {}; }
+        } catch (error) { return {}; } 
     }
 
     function fetchTimeFromHTML(label) {
@@ -235,7 +235,7 @@
     function buildPath(basePath) {
         const { assignmentName, clientTag, year, month, day } = getAssignmentData();
         if (!month) return null;
-
+        
         let pathParts = [basePath];
         if (year) pathParts.push(year);
         pathParts.push(month);
@@ -266,24 +266,24 @@
     function copySlackMessage() {
         const { clientTag } = getAssignmentData();
         const tagDisplay = clientTag ? clientTag : "N/A";
-
+        
         let deadlineStr = "N/A";
         let remainingStr = "";
-        let statusIcon = "🟢";
+        let statusIcon = "🟢"; 
 
         if (cachedDeadlineDate) {
-            deadlineStr = cachedDeadlineDate.toLocaleString('en-US', {
-                month: 'short', day: 'numeric', year: 'numeric',
-                hour: 'numeric', minute: '2-digit'
+            deadlineStr = cachedDeadlineDate.toLocaleString('en-US', { 
+                month: 'short', day: 'numeric', year: 'numeric', 
+                hour: 'numeric', minute: '2-digit' 
             });
 
             const nowOslo = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Oslo" }));
             const diffMins = Math.floor((cachedDeadlineDate - nowOslo) / (1000 * 60));
-
+            
             let absMins = Math.abs(diffMins);
             let h = Math.floor(absMins / 60); let m = absMins % 60;
             let sign = diffMins < 0 ? "-" : "";
-
+            
             // In đậm số giờ còn lại (sử dụng dấu * cho Slack)
             remainingStr = ` *(${sign}${h > 0 ? h + 'h ' : ''}${m}m remaining)*`;
 
@@ -295,7 +295,7 @@
         }
 
         const msg = `Could you please help with this QC2?\n• ${location.href}, ${tagDisplay}\n• ${deadlineStr}${remainingStr} ${statusIcon}\nThank you!`;
-
+        
         navigator.clipboard.writeText(msg)
             .then(() => showToast("Đã Copy form Slack QC2"))
             .catch(e => console.error(e));
@@ -312,8 +312,8 @@
         `;
         shadowRoot.appendChild(toast);
         setTimeout(() => { toast.style.bottom = '10px'; toast.style.opacity = '1'; }, 10);
-        setTimeout(() => {
-            toast.style.opacity = '0'; toast.style.bottom = '-30px';
+        setTimeout(() => { 
+            toast.style.opacity = '0'; toast.style.bottom = '-30px'; 
             setTimeout(() => toast.remove(), 300);
         }, 2000);
     }
@@ -329,7 +329,7 @@
         if (!link) { link = document.createElement('link'); link.rel = 'shortcut icon'; document.head.appendChild(link); }
         link.type = 'image/x-icon'; link.href = canvas.toDataURL();
     }
-
+    
     function manageTitleBlinker(emoji, minsLeft) {
         if (!isBlinking) {
             isBlinking = true;
@@ -338,7 +338,7 @@
                 blinkState = !blinkState;
                 if (blinkState) setEmojiFavicon(emoji);
                 else { let l = document.querySelector("link[rel*='icon']"); if(l) l.href = '/favicon.ico'; }
-
+                
                 let cleanTitle = document.title.replace(/^(🟡|🟠|🔴|💥|\[\d+m\]|\s)+/g, '').trim();
                 document.title = `[${minsLeft}m] ${cleanTitle}`;
                 blinkTimeout = setTimeout(loopBlink, 1000);
@@ -388,7 +388,7 @@
     function processAlarmsAndPanel(diffMins) {
         if (!shadowRoot) return;
         const timerUI = shadowRoot.getElementById('mr-timer');
-
+        
         if (diffMins === null) {
             if (timerUI) { timerUI.innerHTML = 'No Data'; timerUI.style.background = '#ebecf0'; timerUI.style.color = '#172b4d'; }
             stopBlinking(); currentAlertLevel = 0; notifiedLevel = 0;
@@ -402,14 +402,14 @@
         }
 
         const style = getStatusStyle(diffMins);
-
+        
         if (timerUI) {
             timerUI.innerText = `${style.icon} ${formatTimeText(diffMins)}`;
             timerUI.style.background = style.bg;
             timerUI.style.color = style.color;
         }
 
-        let newLevel = 0;
+        let newLevel = 0; 
         if (diffMins <= 10 && diffMins > 0) newLevel = 3;
         else if (diffMins <= 60 && diffMins > 10) newLevel = 1;
 
@@ -445,27 +445,27 @@
         }
 
         if (location.pathname.includes('/browse/')) {
-            initShadowPanel();
-
+            initShadowPanel(); 
+            
             if (!cachedDeadlineDate || !cachedTargetDate) {
                 cachedDeadlineDate = fetchTimeFromHTML('Deadline, Post-production');
                 cachedTargetDate = fetchTimeFromHTML('Target time');
             }
-
+            
             if (cachedDeadlineDate) {
                 const nowOslo = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Oslo" }));
                 const diffMins = Math.floor((cachedDeadlineDate - nowOslo) / (1000 * 60));
                 processAlarmsAndPanel(diffMins);
                 updateGapPanel();
             } else {
-                processAlarmsAndPanel(null);
+                processAlarmsAndPanel(null); 
             }
         } else {
             const h = document.getElementById('mervyn-shadow-host'); if (h) h.remove();
             shadowRoot = null;
         }
 
-        clockTimeout = setTimeout(tickClock, 2000);
+        clockTimeout = setTimeout(tickClock, 2000); 
     }
 
     tickClock();
